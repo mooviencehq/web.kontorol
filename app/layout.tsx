@@ -1,0 +1,46 @@
+import { Analytics } from '@vercel/analytics/next'
+import type { Metadata, Viewport } from 'next'
+import './globals.css'
+import '../features/business-dashboard/dashboard.css'
+
+export const metadata: Metadata = {
+  title: 'Kontorol — Run your business. Not around it.',
+  description: 'Inventory, sales, and every moving part—together at last. Kontorol is the operating system for modern retail businesses.',
+  applicationName: 'Kontorol',
+  keywords: ['Kontorol', 'retail management', 'inventory management', 'point of sale', 'business operations'],
+  openGraph: {
+    title: 'Kontorol — Run your business. Not around it.',
+    description: 'Inventory, sales, and every moving part—together at last. Kontorol is the operating system for modern retail businesses.',
+    siteName: 'Kontorol',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Kontorol — Run your business. Not around it.',
+    description: 'Inventory, sales, and every moving part—together at last. Kontorol is the operating system for modern retail businesses.',
+  },
+  icons: {
+    icon: [{ url: '/SVG/LOGO-DEEP%20PURPLE_1.svg', type: 'image/svg+xml' }],
+    apple: '/PNG/ICON-BLACK.png',
+  },
+}
+
+export const viewport: Viewport = {
+  colorScheme: 'light',
+  themeColor: 'white',
+}
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode
+}>) {
+  return (
+    <html lang="en">
+      <body className="antialiased">
+        {children}
+        {process.env.NODE_ENV === 'production' && <Analytics />}
+      </body>
+    </html>
+  )
+}
