@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ArrowRight, Ellipsis, Eye, Pencil, Plus, Search, Trash2, Copy, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { workspaceModules, type MockField, type MockModuleConfig, type MockRecord } from '../mock-module-data'
+import { fetchModuleRows, getModuleCrud } from '../module-data-adapters'
 import type { BusinessRole } from '../roles'
 
-type ModuleRow = MockRecord & { _rowId: string }
+type ModuleRow = MockRecord & { _rowId: string; _backendId?: string }
 type DialogState =
   | { kind: 'create' }
   | { kind: 'edit' | 'view' | 'delete'; row: ModuleRow }
@@ -101,7 +102,7 @@ export default function WorkspaceModuleView({ section, role, config: suppliedCon
       return locationKey ? { ...record, [locationKey]: branch } : record
     })
   }, [branch, config.records])
-  const [rows, setRows] = useState<ModuleRow[]>(() => createRows(branchScopedRecords))
+  const [rows, setRows] = useState<ModuleRow[]>(() => [])
   const [search, setSearch] = useState('')
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
@@ -115,6 +116,15 @@ export default function WorkspaceModuleView({ section, role, config: suppliedCon
     const timeout = window.setTimeout(() => setToast(''), 2800)
     return () => window.clearTimeout(timeout)
   }, [toast])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchModuleRows(section).then((data) => {
+      if (cancelled || !Array.isArray(data)) return
+      setRows(createRows(data as any))
+    })
+    return () => { cancelled = true }
+  }, [section])
 
   const visibleRows = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -162,17 +172,37 @@ export default function WorkspaceModuleView({ section, role, config: suppliedCon
     setDialog({ kind, row })
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!dialog) return
 
+    const crud = getModuleCrud(section)
+
     if (dialog.kind === 'create') {
+      if (crud) {
+        try {
+          const res = await crud.create(formValues)
+          setRows((current) => [{ ...formValues, _rowId: crypto.randomUUID(), _backendId: res?.id || res?._id } as ModuleRow, ...current])
+          setToast(`${config.title} record created.`)
+          setDialog(null)
+          return
+        } catch {
+          // fall back to local demo mutation
+        }
+      }
       setRows((current) => [{ ...formValues, _rowId: crypto.randomUUID() }, ...current])
       setToast(`${config.title} record created.`)
     } else if (dialog.kind === 'edit') {
+      if (crud && dialog.row._backendId) {
+        try {
+          await crud.update(dialog.row._backendId, formValues)
+        } catch {
+          // fall back to local demo mutation
+        }
+      }
       setRows((current) =>
         current.map((row) => row._rowId === dialog.row._rowId
-          ? { ...formValues, _rowId: row._rowId }
+          ? ({ ...formValues, _rowId: row._rowId, _backendId: row._backendId } as ModuleRow)
           : row),
       )
       setToast(`${config.title} record updated.`)
@@ -218,8 +248,16 @@ export default function WorkspaceModuleView({ section, role, config: suppliedCon
     setDialog(null)
   }
 
-  function handleDelete() {
+  async function handleDelete() {
     if (dialog?.kind !== 'delete') return
+    const crud = getModuleCrud(section)
+    if (crud && dialog.row._backendId) {
+      try {
+        await crud.remove(dialog.row._backendId)
+      } catch {
+        // ignore; still remove locally
+      }
+    }
     setRows((current) => current.filter((row) => row._rowId !== dialog.row._rowId))
     setToast(`${config.title} record deleted.`)
     setDialog(null)

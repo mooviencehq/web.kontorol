@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Check, Command, Search, X } from 'lucide-react'
 import { businessRoleLabels, type BusinessRole } from '../roles'
+import { useAuthStore } from '@/store/auth.store'
 
 export type DashboardOrder = {
   id: string
@@ -53,6 +54,8 @@ export function DashboardActionDialog({
   tenantName,
 }: DashboardActionDialogProps) {
   const [query, setQuery] = useState('')
+  const authUser = useAuthStore((s) => s.user)
+  const displayName = authUser ? [authUser.firstName, authUser.lastName].filter(Boolean).join(' ') || authUser.email || 'Account' : 'Account'
   const [customer, setCustomer] = useState('')
   const [product, setProduct] = useState('')
   const [amount, setAmount] = useState('')
@@ -118,10 +121,10 @@ export function DashboardActionDialog({
           </>
         ) : isProfile ? (
           <>
-            <p>Your profile and current demo workspace context.</p>
-            <div className="profile-summary"><span className="profile-avatar">AO</span><span><b>Amara Okafor</b><small>{businessRoleLabels[role]}</small></span></div>
+            <p>Your profile and workspace context.</p>
+            <div className="profile-summary"><span className="profile-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</span><span><b>{displayName}</b><small>{businessRoleLabels[role]}</small></span></div>
             <dl className="profile-details">
-              <div><dt>Email</dt><dd>amara@{tenantName.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-')}.example</dd></div>
+              <div><dt>Email</dt><dd>{authUser?.email || '—'}</dd></div>
               <div><dt>Business</dt><dd>{tenantName}</dd></div>
               <div><dt>Active branch</dt><dd>{branch}</dd></div>
               <div><dt>Preview role</dt><dd>{businessRoleLabels[role]}</dd></div>

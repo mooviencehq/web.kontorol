@@ -48,11 +48,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Resume held sale', 'Process return / refund', 'Cash drawer reconciliation'],
     rowActions: ['Process refund', 'Print receipt'],
-    records: [
-      { receipt: 'POS-2084', customer: 'Walk-in customer', items: '2 items', total: '₦18,500', payment: 'Cash', status: 'Completed' },
-      { receipt: 'POS-2083', customer: 'Amina Yusuf', items: '4 items', total: '₦84,500', payment: 'Card', status: 'Completed' },
-      { receipt: 'POS-2082', customer: 'Walk-in customer', items: '1 item', total: '₦7,200', payment: 'Bank transfer', status: 'Held' },
-    ],
+    records: [],
   },
   orders: {
     title: 'Orders',
@@ -76,11 +72,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Process return', 'Mark ready for pickup', 'Print receipt'],
     rowActions: ['Update order status', 'Process return', 'Mark ready for pickup'],
-    records: [
-      { order: 'KT-2048', customer: 'Amina Yusuf', channel: 'In-store', items: 'Everyday essentials · 4 items', total: '₦84,500', status: 'Completed' },
-      { order: 'KT-2047', customer: 'Daniel Okoro', channel: 'Online store', items: 'Pantry staples · 2 items', total: '₦32,000', status: 'Processing' },
-      { order: 'KT-2046', customer: 'Ngozi Eze', channel: 'Chowdeck', items: 'Home & living · 3 items', total: '₦112,800', status: 'New' },
-    ],
+    records: [],
   },
   products: {
     title: 'Products',
@@ -104,11 +96,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Import products', 'Generate barcodes', 'Create product bundle'],
     rowActions: ['Adjust availability', 'Generate barcode'],
-    records: [
-      { name: 'Golden Penny Pasta 500g', sku: 'SKU-0248', category: 'Pantry', price: '₦1,250', stock: '4 units', visibility: 'Visible' },
-      { name: 'Peak Milk Sachet 12g', sku: 'SKU-0132', category: 'Dairy', price: '₦150', stock: '8 units', visibility: 'Featured' },
-      { name: 'Power Oil 1L', sku: 'SKU-0421', category: 'Cooking oil', price: '₦4,800', stock: '0 units', visibility: 'Hidden' },
-    ],
+    records: [],
   },
   inventory: {
     title: 'Inventory',
@@ -132,11 +120,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Receive stock', 'Transfer stock', 'Adjust inventory', 'Start stock count', 'Record damaged / expired goods'],
     rowActions: ['Receive stock', 'Transfer stock', 'Adjust stock'],
-    records: [
-      { product: 'Golden Penny Pasta 500g', sku: 'SKU-0248', outlet: 'Ikeja Main', onHand: '4 units', reorder: '20 units', condition: 'Low stock' },
-      { product: 'Peak Milk Sachet 12g', sku: 'SKU-0132', outlet: 'Ikeja Main', onHand: '8 units', reorder: '30 units', condition: 'Low stock' },
-      { product: 'Power Oil 1L', sku: 'SKU-0421', outlet: 'Ikeja Main', onHand: '0 units', reorder: '12 units', condition: 'Out of stock' },
-    ],
+    records: [],
   },
   customers: {
     title: 'Customers',
@@ -160,11 +144,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Create customer group', 'Record customer payment', 'Send customer statement'],
     rowActions: ['Record payment', 'Send statement'],
-    records: [
-      { name: 'Amina Yusuf', email: 'amina@example.com', phone: '+234 803 555 0142', group: 'VIP', points: '1,240', balance: '₦0' },
-      { name: 'Daniel Okoro', email: 'daniel@example.com', phone: '+234 802 555 0187', group: 'Retail', points: '360', balance: '₦12,500' },
-      { name: 'Ngozi Eze', email: 'ngozi@example.com', phone: '+234 806 555 0198', group: 'Wholesale', points: '820', balance: '₦0' },
-    ],
+    records: [],
   },
   suppliers: {
     title: 'Suppliers',
@@ -187,11 +167,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Record supplier payment', 'Create supplier statement', 'Add supplier contact'],
     rowActions: ['Record supplier payment', 'View statement'],
-    records: [
-      { name: 'Lagos FMCG Distributors', contact: 'Femi Adebayo', email: 'orders@lagosfmcg.example', balance: '₦245,000', lastSupply: '2024-06-22' },
-      { name: 'Fresh Produce Hub', contact: 'Bisi Lawal', email: 'sales@freshproduce.example', balance: '₦82,500', lastSupply: '2024-06-20' },
-      { name: 'Metro Household Goods', contact: 'Tola James', email: 'hello@metrohouse.example', balance: '₦0', lastSupply: '2024-06-18' },
-    ],
+    records: [],
   },
   purchases: {
     title: 'Purchasing',
@@ -215,11 +191,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Create purchase request', 'Receive goods', 'Return purchase', 'Record supplier payment'],
     rowActions: ['Receive goods', 'Return purchase', 'Approve purchase order'],
-    records: [
-      { reference: 'PO-1048', supplier: 'Lagos FMCG Distributors', outlet: 'Ikeja Main', items: 'Pasta, rice · 18 cartons', total: '₦428,000', status: 'Ordered' },
-      { reference: 'PO-1047', supplier: 'Fresh Produce Hub', outlet: 'Ikeja Main', items: 'Fresh produce · 12 crates', total: '₦156,500', status: 'Partially received' },
-      { reference: 'PR-0206', supplier: 'Metro Household Goods', outlet: 'Lekki Outlet', items: 'Home goods · 24 units', total: '₦210,000', status: 'Awaiting approval' },
-    ],
+    records: [],
   },
   finance: {
     title: 'Expenses & income',
@@ -243,11 +215,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Add income', 'Add expense', 'Create journal entry', 'Reconcile bank statement', 'Prepare tax report'],
     rowActions: ['Reconcile transaction', 'Attach receipt'],
-    records: [
-      { type: 'Income', reference: 'INC-8842', description: 'POS settlement · 18 orders', date: '2024-06-24', account: 'Sales revenue', amount: '₦284,500' },
-      { type: 'Expense', reference: 'EXP-2198', description: 'Ikeja outlet utilities', date: '2024-06-23', account: 'Operating expenses', amount: '₦42,000' },
-      { type: 'Journal entry', reference: 'JRN-0472', description: 'Weekly stock valuation', date: '2024-06-21', account: 'Inventory asset', amount: '₦1,240,000' },
-    ],
+    records: [],
   },
   'cash-register': {
     title: 'Cash register',
@@ -271,39 +239,29 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Record cash in / out', 'Process refund', 'Close and reconcile shift'],
     rowActions: ['Record cash movement', 'Close and reconcile shift'],
-    records: [
-      { register: 'Till 01', outlet: 'Ikeja Main', cashier: 'Amara Okafor', opening: '₦50,000', sales: '₦184,500', status: 'Open' },
-      { register: 'Till 02', outlet: 'Ikeja Main', cashier: 'Tunde Bakare', opening: '₦30,000', sales: '₦96,200', status: 'Open' },
-      { register: 'Till 03', outlet: 'Lekki Outlet', cashier: 'Bisi Adeyemi', opening: '₦40,000', sales: '₦210,000', status: 'Reconciled' },
-    ],
+    records: [],
   },
   'online-store': {
     title: 'Online store',
-    description: 'Manage storefront orders, delivery zones, pickup, and product availability.',
-    createLabel: 'Create store order',
+    description: 'Manage storefront products, pricing, visibility, and purchase availability.',
+    createLabel: 'Publish product',
     columns: [
-      { key: 'order', label: 'Order' },
-      { key: 'customer', label: 'Customer' },
-      { key: 'items', label: 'Items' },
-      { key: 'delivery', label: 'Delivery' },
-      { key: 'amount', label: 'Amount' },
+      { key: 'name', label: 'Product' },
+      { key: 'price', label: 'Online price' },
+      { key: 'visibility', label: 'Visible' },
+      { key: 'purchasable', label: 'Purchasable' },
       { key: 'status', label: 'Status' },
     ],
     fields: [
-      field('order', 'Order number'),
-      field('customer', 'Customer'),
-      field('items', 'Items', 'textarea'),
-      field('delivery', 'Fulfilment', 'select', ['Delivery · Ikeja', 'Delivery · Lekki', 'Pickup']),
-      field('amount', 'Order amount', 'number'),
-      field('status', 'Order status', 'select', ['New', 'Processing', 'Fulfilled', 'Cancelled']),
+      field('name', 'Product name'),
+      field('price', 'Online price', 'number'),
+      field('visibility', 'Visible online', 'select', ['Yes', 'No']),
+      field('purchasable', 'Purchasable online', 'select', ['Yes', 'No']),
+      field('status', 'Status', 'select', ['active', 'inactive']),
     ],
-    actions: ['Configure storefront', 'Add delivery zone', 'Update order status', 'Manage online product visibility'],
-    rowActions: ['Update order status', 'Issue refund', 'Update product visibility'],
-    records: [
-      { order: 'WEB-3092', customer: 'Amina Yusuf', items: 'Everyday essentials · 4 items', delivery: 'Delivery · Ikeja', amount: '₦84,500', status: 'New' },
-      { order: 'WEB-3091', customer: 'Daniel Okoro', items: 'Pantry staples · 2 items', delivery: 'Pickup', amount: '₦32,000', status: 'Processing' },
-      { order: 'WEB-3090', customer: 'Ngozi Eze', items: 'Home & living · 3 items', delivery: 'Delivery · Lekki', amount: '₦112,800', status: 'Fulfilled' },
-    ],
+    actions: ['Configure storefront', 'Add delivery zone', 'Manage online product visibility'],
+    rowActions: ['Update visibility', 'Unpublish product'],
+    records: [],
   },
   marketplace: {
     title: 'Marketplace',
@@ -327,10 +285,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Sync products and stock', 'Review marketplace orders', 'Mark ready for pickup'],
     rowActions: ['Sync this outlet', 'Pause connection'],
-    records: [
-      { provider: 'Chowdeck', outlet: 'Ikeja Main', merchant: 'CHW-IKJ-1042', markup: '8%', sync: 'Connected', lastSync: '2024-06-24' },
-      { provider: 'Chowdeck', outlet: 'Lekki Outlet', merchant: 'CHW-LKK-2041', markup: '10%', sync: 'Sync required', lastSync: '2024-06-22' },
-    ],
+    records: [],
   },
   'missed-sales': {
     title: 'Missed sales',
@@ -354,11 +309,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Match to existing product', 'Create catalogue suggestion', 'Add stock batch'],
     rowActions: ['Match to product', 'Add stock batch'],
-    records: [
-      { term: 'gluten free pasta', missType: 'Not stocked', occurrences: '18', lastSearched: '2024-06-24', match: 'Unmatched', outlet: 'Ikeja Main' },
-      { term: 'Peak milk sachet', missType: 'Out of stock', occurrences: '12', lastSearched: '2024-06-23', match: 'Peak Milk Sachet 12g', outlet: 'Ikeja Main' },
-      { term: 'birthday candles', missType: 'Not stocked', occurrences: '7', lastSearched: '2024-06-22', match: 'Catalogue suggestion', outlet: 'Lekki Outlet' },
-    ],
+    records: [],
   },
   reports: {
     title: 'Reports & analytics',
@@ -380,11 +331,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Export report', 'Schedule report', 'Compare periods'],
     rowActions: ['Export this report', 'Schedule this report'],
-    records: [
-      { name: 'Daily sales summary', period: 'Today', metric: '₦284,500 · 42 orders', updated: '2024-06-24', owner: 'Amara Okafor' },
-      { name: 'Inventory valuation', period: 'This week', metric: '₦12,840,000', updated: '2024-06-23', owner: 'Bisi Adeyemi' },
-      { name: 'Profit & loss', period: 'This month', metric: '₦2,418,000 net profit', updated: '2024-06-21', owner: 'Chidi Nwosu' },
-    ],
+    records: [],
   },
   team: {
     title: 'Team & access',
@@ -408,11 +355,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Manage role permissions', 'Assign outlet', 'Review activity log'],
     rowActions: ['Manage permissions', 'Assign outlet', 'Suspend / reactivate access'],
-    records: [
-      { name: 'Amara Okafor', email: 'amara@freshmart.example', role: 'Business owner', outlet: 'All outlets', status: 'Active', lastActive: '2024-06-24' },
-      { name: 'Tunde Bakare', email: 'tunde@freshmart.example', role: 'Branch manager', outlet: 'Ikeja Main', status: 'Active', lastActive: '2024-06-24' },
-      { name: 'Bisi Adeyemi', email: 'bisi@freshmart.example', role: 'Cashier / POS operator', outlet: 'Lekki Outlet', status: 'Invite pending', lastActive: '—' },
-    ],
+    records: [],
   },
   settings: {
     title: 'Business settings',
@@ -434,10 +377,6 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Edit business profile', 'Configure tax settings', 'Customize receipt', 'Manage branches / outlets'],
     rowActions: ['Edit setting', 'Review change history'],
-    records: [
-      { setting: 'Business name', value: 'FreshMart Stores', category: 'Business profile', updated: '2024-06-20', owner: 'Amara Okafor' },
-      { setting: 'VAT rate', value: '7.5%', category: 'Tax', updated: '2024-06-18', owner: 'Chidi Nwosu' },
-      { setting: 'Receipt footer', value: 'Thank you for shopping with us', category: 'Receipt', updated: '2024-06-17', owner: 'Amara Okafor' },
-    ],
+    records: [],
   },
 }

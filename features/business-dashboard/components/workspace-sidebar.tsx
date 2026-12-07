@@ -3,11 +3,11 @@ import { useEffect, useRef } from 'react'
 import { ArrowRight, Boxes, ChevronDown, CircleHelp, Ellipsis } from 'lucide-react'
 import {
   businessRoleLabels,
-  demoWorkspaces,
   getWorkspaceBranches,
   getWorkspaceNavigation,
   type BusinessRole,
 } from '../roles'
+import { useAuthStore } from '@/store/auth.store'
 
 type WorkspaceSidebarProps = {
   basePath: string
@@ -33,6 +33,8 @@ export function WorkspaceSidebar({
   tenantName,
 }: WorkspaceSidebarProps) {
   const navigation = getWorkspaceNavigation(role)
+  const authUser = useAuthStore((s) => s.user)
+  const displayName = authUser ? [authUser.firstName, authUser.lastName].filter(Boolean).join(' ') || authUser.email || 'Account' : 'Account'
   const contextQuery = `?role=${role}&branch=${encodeURIComponent(selectedBranch)}`
   const branches = getWorkspaceBranches(tenantSlug)
   const workspaceMenuRef = useRef<HTMLDetailsElement>(null)
@@ -73,17 +75,14 @@ export function WorkspaceSidebar({
             <ChevronDown size={15} />
           </summary>
           <div className="workspace-menu-items" aria-label="Switch business">
-            {demoWorkspaces.map((workspace) => (
-              <Link
-                href={`/workspace/${workspace.slug}/dashboard/overview?role=${role}&branch=${encodeURIComponent(workspace.branches[0])}`}
-                key={workspace.slug}
-                aria-current={workspace.slug === tenantSlug ? 'page' : undefined}
-                onClick={closeMenus}
-              >
-                <b>{workspace.name}</b>
-                <small>{workspace.slug === tenantSlug ? 'Current business' : 'Switch business'}</small>
-              </Link>
-            ))}
+            <Link
+              href={`/workspace/${tenantSlug}/dashboard/overview?role=${role}`}
+              aria-current="page"
+              onClick={closeMenus}
+            >
+              <b>{tenantName}</b>
+              <small>Current business</small>
+            </Link>
           </div>
         </details>
         <details className="branch-menu" ref={branchMenuRef}>
@@ -101,7 +100,7 @@ export function WorkspaceSidebar({
             ))}
           </div>
         </details>
-        <div className="demo-workspace-note">Preview only · {businessRoleLabels[role]}</div>
+        <div className="demo-workspace-note">{businessRoleLabels[role]}</div>
         <nav className="dash-nav" aria-label="Workspace navigation">
           {navigation.map((group) => (
             <div className="nav-group" key={group.label}>
@@ -132,8 +131,8 @@ export function WorkspaceSidebar({
             <a href="mailto:hello@kontorol.com">Visit help center <ArrowRight size={12} /></a>
           </div>
           <div className="sidebar-profile">
-            <div className="user-avatar">AO</div>
-            <div><b>Amara Okafor</b><small>{businessRoleLabels[role]}</small></div>
+            <div className="user-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</div>
+            <div><b>{displayName}</b><small>{businessRoleLabels[role]}</small></div>
             <button aria-label="Open profile" onClick={() => onOpenDialog('Your profile')}><Ellipsis size={19} /></button>
           </div>
         </div>

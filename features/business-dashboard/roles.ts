@@ -28,27 +28,10 @@ export const businessRoles = [
 
 export type BusinessRole = (typeof businessRoles)[number]
 
-export const demoWorkspaces = [
-  {
-    slug: 'freshmart',
-    name: 'FreshMart Stores',
-    branches: ['Ikeja Main', 'Lekki Outlet', 'Surulere Market'],
-  },
-  {
-    slug: 'corner-shop',
-    name: 'Corner Shop',
-    branches: ['Main Street'],
-  },
-  {
-    slug: 'northstar-pharmacy',
-    name: 'Northstar Pharmacy',
-    branches: ['Ikeja Pharmacy', 'Lekki Pharmacy'],
-  },
-] as const
+export const demoWorkspaces = [] as const
 
 export function getWorkspaceBranches(tenantSlug: string): string[] {
-  const workspace = demoWorkspaces.find((item) => item.slug === tenantSlug)
-  return workspace ? [...workspace.branches] : ['Main outlet']
+  return []
 }
 
 export const businessRoleLabels: Record<BusinessRole, string> = {

@@ -1,9 +1,9 @@
 import { notFound, redirect } from 'next/navigation'
 import DashboardView from '@/features/business-dashboard/components/dashboard-view'
+import AuthGuard from '@/components/auth-guard'
 import {
   canAccessSection,
   defaultSectionByRole,
-  demoWorkspaces,
   getWorkspaceBranches,
   isBusinessRole,
   type BusinessRole,
@@ -15,9 +15,6 @@ type WorkspaceDashboardPageProps = {
 }
 
 function getTenantName(slug: string) {
-  const demoWorkspace = demoWorkspaces.find((workspace) => workspace.slug === slug)
-  if (demoWorkspace) return demoWorkspace.name
-
   return slug
     .split(/[-_]/)
     .filter(Boolean)
@@ -46,14 +43,15 @@ export default async function WorkspaceDashboardPage({
   const section = routeSections?.[0] ?? defaultSectionByRole[role]
   const basePath = `/workspace/${encodeURIComponent(tenantSlug)}/dashboard`
   const branches = getWorkspaceBranches(tenantSlug)
-  const selectedBranch = branchValue && branches.includes(branchValue) ? branchValue : branches[0]
+  const selectedBranch = branchValue && (branches.length === 0 || branches.includes(branchValue)) ? branchValue : (branches[0] ?? '')
 
   if (!canAccessSection(role, section)) {
     redirect(`${basePath}/${defaultSectionByRole[role]}?role=${role}&branch=${encodeURIComponent(selectedBranch)}`)
   }
 
   return (
-    <DashboardView
+    <AuthGuard>
+      <DashboardView
       basePath={basePath}
       role={role}
       section={section}
@@ -61,5 +59,6 @@ export default async function WorkspaceDashboardPage({
       tenantSlug={tenantSlug}
       tenantName={getTenantName(tenantSlug)}
     />
+    </AuthGuard>
   )
 }

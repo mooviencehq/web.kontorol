@@ -32,11 +32,7 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Review pending businesses', 'Apply platform-wide announcement'],
     rowActions: ['Change subscription plan', 'Suspend / reactivate tenant', 'Manage tenant access', 'Review tenant activity'],
-    records: [
-      { business: 'FreshMart Stores', slug: 'freshmart', owner: 'Amara Okafor', email: 'owner@freshmart.com', plan: 'Essentials', status: 'Active', branches: '3', created: '2024-02-14' },
-      { business: 'Corner Shop', slug: 'corner-shop', owner: 'Tunde Bakare', email: 'manager@cornershop.com', plan: 'Starter', status: 'Trial', branches: '1', created: '2024-05-08' },
-      { business: 'Northstar Pharmacy', slug: 'northstar-pharmacy', owner: 'Chidi Nwosu', email: 'chidi@northstar.example', plan: 'Growth', status: 'Pending verification', branches: '2', created: '2024-06-21' },
-    ],
+    records: [],
   },
   users: {
     title: 'Platform users',
@@ -60,11 +56,7 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Invite platform user', 'Review pending invitations'],
     rowActions: ['Change platform role', 'Suspend / reactivate user', 'Reset access'],
-    records: [
-      { name: 'Platform Admin', email: 'admin@kontorol.com', role: 'Super admin', business: 'All tenants', status: 'Active', lastActive: '2024-06-24' },
-      { name: 'Ifeoma Eze', email: 'ifeoma@kontorol.example', role: 'Support agent', business: 'All tenants', status: 'Active', lastActive: '2024-06-23' },
-      { name: 'Sola Akin', email: 'sola@kontorol.example', role: 'Billing administrator', business: 'All tenants', status: 'Invite pending', lastActive: '—' },
-    ],
+    records: [],
   },
   subscriptions: {
     title: 'Subscriptions & billing',
@@ -88,11 +80,7 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Apply plan change', 'Create billing adjustment', 'Review overdue invoices'],
     rowActions: ['Change plan', 'Extend trial', 'Suspend / reactivate billing', 'Issue credit note'],
-    records: [
-      { business: 'FreshMart Stores', plan: 'Essentials', billing: 'Monthly', renewal: '2024-07-14', amount: '₦24,000', status: 'Active' },
-      { business: 'Corner Shop', plan: 'Starter', billing: 'Monthly', renewal: '2024-06-30', amount: '₦0', status: 'Trial' },
-      { business: 'Northstar Pharmacy', plan: 'Growth', billing: 'Annual', renewal: '2025-06-21', amount: '₦480,000', status: 'Past due' },
-    ],
+    records: [],
   },
   analytics: {
     title: 'Platform analytics',
@@ -116,11 +104,7 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Export analytics report', 'Schedule report', 'Compare periods'],
     rowActions: ['Export report', 'Schedule report', 'Refresh data'],
-    records: [
-      { report: 'Tenant growth', period: 'This month', metric: '128 new businesses', change: '+12.8%', generated: '2024-06-24', owner: 'Platform Admin' },
-      { report: 'Active users', period: 'This week', metric: '8,492 active users', change: '+8.2%', generated: '2024-06-23', owner: 'Platform Admin' },
-      { report: 'Service health', period: 'Today', metric: '99.98% uptime', change: 'Within target', generated: '2024-06-24', owner: 'System' },
-    ],
+    records: [],
   },
   settings: {
     title: 'Global settings',
@@ -142,11 +126,7 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Update security policy', 'Configure notification defaults', 'Manage plan limits', 'Configure integrations'],
     rowActions: ['Edit setting', 'Enable / disable', 'Review setting history'],
-    records: [
-      { setting: 'Session timeout', category: 'Security', value: '30 minutes', environment: 'All environments', status: 'Enabled' },
-      { setting: 'Default trial duration', category: 'Billing', value: '14 days', environment: 'Production', status: 'Enabled' },
-      { setting: 'Low-stock email alerts', category: 'Notifications', value: 'Enabled for all tenants', environment: 'Production', status: 'Enabled' },
-    ],
+    records: [],
   },
   support: {
     title: 'Customer support',
@@ -171,11 +151,7 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Assign open tickets', 'Escalate ticket', 'Send customer update'],
     rowActions: ['Assign ticket', 'Escalate / resolve', 'Contact requester'],
-    records: [
-      { ticket: 'SUP-4802', business: 'FreshMart Stores', requester: 'Amara Okafor', subject: 'Branch stock transfer question', priority: 'Normal', status: 'In progress', assigned: 'Ifeoma Eze' },
-      { ticket: 'SUP-4801', business: 'Corner Shop', requester: 'Tunde Bakare', subject: 'Trial plan setup', priority: 'High', status: 'Open', assigned: 'Unassigned' },
-      { ticket: 'SUP-4799', business: 'Northstar Pharmacy', requester: 'Chidi Nwosu', subject: 'Account verification', priority: 'Urgent', status: 'Waiting for customer', assigned: 'Ifeoma Eze' },
-    ],
+    records: [],
   },
   audit: {
     title: 'Platform activity & audit',
@@ -198,10 +174,6 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
     ],
     actions: ['Export audit report', 'Review pending actions', 'Add audit note'],
     rowActions: ['Review activity details', 'Flag for follow-up'],
-    records: [
-      { activity: 'Subscription plan updated', actor: 'Platform Admin', scope: 'FreshMart Stores', timestamp: '2024-06-24', outcome: 'Completed', notes: 'Plan change approved.' },
-      { activity: 'Support ticket assigned', actor: 'Ifeoma Eze', scope: 'Corner Shop', timestamp: '2024-06-23', outcome: 'Completed', notes: 'Assigned to support.' },
-      { activity: 'New business verification', actor: 'Platform Admin', scope: 'Northstar Pharmacy', timestamp: '2024-06-21', outcome: 'Pending review', notes: 'Awaiting business documents.' },
-    ],
+    records: [],
   },
 }
