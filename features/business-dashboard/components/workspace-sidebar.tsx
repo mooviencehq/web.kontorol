@@ -1,14 +1,16 @@
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Boxes, ChevronDown, CircleHelp, Ellipsis, ShieldCheck } from 'lucide-react'
 import {
   businessRoleLabels,
-  getWorkspaceBranches,
   getWorkspaceNavigation,
   type BusinessRole,
 } from '../roles'
 import { useAuthStore } from '@/store/auth.store'
 import { tenantService } from '@/services/tenant.service'
+import { handleError } from '@/lib/error-handler'
+import type { Branch } from '@/types'
 
 type WorkspaceSidebarProps = {
   basePath: string
@@ -33,13 +35,13 @@ export function WorkspaceSidebar({
   tenantSlug,
   tenantName,
 }: WorkspaceSidebarProps) {
+  const router = useRouter()
   const navigation = getWorkspaceNavigation(role)
   const authUser = useAuthStore((s) => s.user)
   const displayName = authUser ? [authUser.firstName, authUser.lastName].filter(Boolean).join(' ') || authUser.email || 'Account' : 'Account'
-  const contextQuery = `?role=${role}&branch=${encodeURIComponent(selectedBranch)}`
-  const [apiBranches, setApiBranches] = useState<string[]>([])
-  const fallbackBranches = getWorkspaceBranches(tenantSlug)
-  const branches = apiBranches.length > 0 ? apiBranches : fallbackBranches
+  const contextQuery = selectedBranch ? `?branch=${encodeURIComponent(selectedBranch)}` : ''
+  const [branches, setBranches] = useState<Branch[]>([])
+  const activeBranchName = branches.find((branch) => branch.id === selectedBranch || branch.name === selectedBranch)?.name
 
   useEffect(() => {
     const tenantId = authUser?.tenantId
@@ -49,11 +51,17 @@ export function WorkspaceSidebar({
       .branches(tenantId)
       .then((items) => {
         if (cancelled) return
-        setApiBranches(items.map((branch) => branch?.name).filter(Boolean) as string[])
+        setBranches(items.filter((branch) => branch.active !== false))
       })
-      .catch(() => {})
+      .catch((error) => handleError(error, 'Could not load your outlets'))
     return () => { cancelled = true }
   }, [authUser?.tenantId])
+
+  useEffect(() => {
+    if (selectedBranch || branches.length === 0) return
+    const primary = branches.find((branch) => branch.isPrimary) || branches[0]
+    router.replace(`${basePath}/${section}?branch=${encodeURIComponent(primary.id)}`)
+  }, [basePath, branches, router, section, selectedBranch])
   const workspaceMenuRef = useRef<HTMLDetailsElement>(null)
   const branchMenuRef = useRef<HTMLDetailsElement>(null)
   const closeMenus = () => {
@@ -93,7 +101,7 @@ export function WorkspaceSidebar({
           </summary>
           <div className="workspace-menu-items" aria-label="Switch business">
             <Link
-              href={`/workspace/${tenantSlug}/dashboard/overview?role=${role}`}
+              href={`/workspace/${tenantSlug}/dashboard/overview${contextQuery}`}
               aria-current="page"
               onClick={closeMenus}
             >
@@ -103,16 +111,16 @@ export function WorkspaceSidebar({
           </div>
         </details>
         <details className="branch-menu" ref={branchMenuRef}>
-          <summary className="branch-select"><span className="online-dot" /> {selectedBranch || 'All outlets'} <ChevronDown size={14} /></summary>
+          <summary className="branch-select"><span className="online-dot" /> {activeBranchName || 'All outlets'} <ChevronDown size={14} /></summary>
           <div className="branch-menu-items" aria-label="Switch branch">
             {branches.map((branch) => (
               <Link
-                href={`${basePath}/${section}?role=${role}&branch=${encodeURIComponent(branch)}`}
-                key={branch}
-                aria-current={branch === selectedBranch ? 'page' : undefined}
+                href={`${basePath}/${section}?branch=${encodeURIComponent(branch.id)}`}
+                key={branch.id}
+                aria-current={branch.id === selectedBranch ? 'page' : undefined}
                 onClick={closeMenus}
               >
-                {branch}
+                {branch.name}
               </Link>
             ))}
           </div>

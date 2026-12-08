@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#6d42b5">
+    <title>Offline POS · Kontorol</title>
+    <style>
+      :root { color-scheme: light; font: 15px/1.5 system-ui, sans-serif; color: #282131; background: #f7f5fa; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; padding: 20px; }
+      main { max-width: 1000px; margin: auto; }
+      header, .card { padding: 18px; border: 1px solid #eeeaf4; border-radius: 16px; background: #fff; box-shadow: 0 8px 26px #2821310a; }
+      header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+      h1 { margin: 0; font-size: 1.35rem; } h2 { margin: 0 0 12px; font-size: 1.05rem; }
+      p, small { color: #716a78; } button, input { font: inherit; }
+      button { border: 0; border-radius: 8px; padding: 8px 12px; color: #fff; background: #6d42b5; font-weight: 650; cursor: pointer; }
+      button:disabled { cursor: not-allowed; opacity: .48; }
+      input { width: 100%; padding: 10px 12px; border: 1px solid #e6e1ec; border-radius: 9px; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, .8fr); gap: 14px; }
+      .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+      .product { padding: 12px; border: 1px solid #eeeaf4; border-radius: 12px; }
+      .product strong { display: block; } .product small { display: block; margin: 4px 0 10px; }
+      .line { display: flex; justify-content: space-between; gap: 8px; margin: 10px 0; }
+      .line button { padding: 2px 8px; } .alert { padding: 10px 12px; border-radius: 10px; background: #fff7e6; color: #715000; }
+      .sale { border-top: 1px solid #eeeaf4; padding: 10px 0; } .pill { font-size: 12px; font-weight: 700; }
+      .status { color: #855b00; } .synced { color: #23734a; } .conflict { color: #a23737; }
+      @media (max-width: 680px) { .layout { grid-template-columns: 1fr; } header { align-items: flex-start; flex-direction: column; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div><h1>Kontorol · Offline POS</h1><div id="outlet">Loading the last cached outlet…</div></div>
+        <button id="return-online" type="button" hidden>Return to Kontorol</button>
+      </header>
+      <p class="alert">Cash only while offline. Card authorization cannot be verified without a supported terminal provider. Sales queued here are saved on this device—not on the server—until you reconnect and sync.</p>
+      <section id="no-catalog" class="card" hidden>
+        <h2>No offline catalog available</h2>
+        <p>Sign in and open POS while online once to cache an authenticated outlet catalog on this device.</p>
+      </section>
+      <div id="pos" class="layout" hidden>
+        <section class="card">
+          <h2>Cached products</h2>
+          <input id="search" type="search" placeholder="Search cached catalog" aria-label="Search cached catalog">
+          <div id="products" class="products"></div>
+        </section>
+        <section>
+          <div class="card">
+            <h2>Cash sale</h2>
+            <div id="cart"></div>
+            <hr>
+            <div class="line"><strong>Total</strong><strong id="total">—</strong></div>
+            <button id="queue" type="button" disabled>Queue cash sale</button>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h2>On-device sales</h2>
+            <p id="sync-note">Queued and conflict states are not server-saved.</p>
+            <div id="sales"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script>
+      (function () {
+        var dbName = 'kontorol-offline-pos'
+        var tenantId, branchId, branchName, cashierId, catalog, drafts = [], cart = {}
+        var dbPromise = new Promise(function (resolve, reject) {
+          var request = indexedDB.open(dbName, 1)
+          request.onupgradeneeded = function () {
+            var db = request.result
+            if (!db.objectStoreNames.contains('catalogs')) db.createObjectStore('catalogs', { keyPath: 'key' })
+            if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts', { keyPath: 'idempotencyKey' })
+          }
+          request.onsuccess = function () { resolve(request.result) }
+          request.onerror = function () { reject(request.error) }
+        })
+        function request(storeName, mode, operation) {
+          return dbPromise.then(function (db) {
+            return new Promise(function (resolve, reject) {
+              var tx = db.transaction(storeName, mode)
+              var result, req = operation(tx.objectStore(storeName))
+              req.onsuccess = function () { result = req.result }
+              req.onerror = function () { reject(req.error) }
+              tx.oncomplete = function () { resolve(result) }
+              tx.onerror = tx.onabort = function () { reject(tx.error || new Error('Local database transaction failed')) }
+            })
+          })
+        }
+        function get(store, key) { return request(store, 'readonly', function (s) { return s.get(key) }) }
+        function getAll(store) { return request(store, 'readonly', function (s) { return s.getAll() }) }
+        function put(store, value) { return request(store, 'readwrite', function (s) { return s.put(value) }) }
+        function money(value) {
+          var currency = catalog && catalog.currency || 'NGN'
+          try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency }).format(value) }
+          catch (_) { return currency + ' ' + Number(value).toFixed(2) }
+        }
+        function available(product) {
+          var outstanding = drafts.filter(function (sale) { return sale.status !== 'synced' && sale.branchId === branchId })
+            .reduce(function (qty, sale) {
+              return qty + sale.items.filter(function (item) { return item.productId === product.id })
+                .reduce(function (sum, item) { return sum + item.quantity }, 0)
+            }, 0)
+          return Math.max(0, Number(product.stockQty) - outstanding)
+        }
+        function renderProducts() {
+          var query = document.getElementById('search').value.toLowerCase()
+          var root = document.getElementById('products')
+          root.replaceChildren()
+          ;(catalog.products || []).filter(function (product) {
+            return (product.name + ' ' + product.sku + ' ' + (product.barcode || '')).toLowerCase().includes(query)
+          }).forEach(function (product) {
+            var card = document.createElement('article')
+            card.className = 'product'
+            var title = document.createElement('strong')
+            title.textContent = product.name
+            var details = document.createElement('small')
+            details.textContent = product.sku + ' · ' + available(product) + ' available · ' + money(Number(product.sellingPrice))
+            var add = document.createElement('button')
+            add.type = 'button'
+            add.textContent = 'Add'
+            add.disabled = (cart[product.id] || 0) >= available(product)
+            add.onclick = function () { cart[product.id] = (cart[product.id] || 0) + 1; render() }
+            card.append(title, details, add)
+            root.append(card)
+          })
+        }
+        function renderCart() {
+          var root = document.getElementById('cart')
+          root.replaceChildren()
+          var total = 0
+          Object.keys(cart).forEach(function (id) {
+            var product = catalog.products.find(function (item) { return item.id === id })
+            if (!product) return
+            var qty = cart[id], price = Number(product.sellingPrice)
+            total += qty * price
+            var line = document.createElement('div')
+            line.className = 'line'
+            var label = document.createElement('span')
+            label.textContent = product.name + ' · ' + qty + ' × ' + money(price)
+            var remove = document.createElement('button')
+            remove.type = 'button'; remove.textContent = '−'
+            remove.setAttribute('aria-label', 'Remove one ' + product.name)
+            remove.onclick = function () {
+              cart[id] -= 1
+              if (!cart[id]) delete cart[id]
+              render()
+            }
+            line.append(label, remove); root.append(line)
+          })
+          document.getElementById('total').textContent = money(total)
+          document.getElementById('queue').disabled = !Object.keys(cart).length
+          document.getElementById('queue').textContent = navigator.onLine ? 'Queue cash sale' : 'Queue cash sale offline'
+        }
+        function renderSales() {
+          var root = document.getElementById('sales')
+          root.replaceChildren()
+          drafts.filter(function (sale) { return sale.branchId === branchId })
+            .sort(function (a, b) { return b.createdAt.localeCompare(a.createdAt) })
+            .forEach(function (sale) {
+              var row = document.createElement('div')
+              row.className = 'sale'
+              var label = document.createElement('strong')
+              label.textContent = new Date(sale.createdAt).toLocaleString()
+              var status = document.createElement('span')
+              status.className = 'pill ' + (sale.status === 'synced' ? 'synced' : sale.status === 'conflict' ? 'conflict' : 'status')
+              status.textContent = ' · ' + (sale.status === 'syncing' ? 'Pending' : sale.status[0].toUpperCase() + sale.status.slice(1))
+              var detail = document.createElement('small')
+              detail.textContent = ' · ' + money(sale.items.reduce(function (sum, item) { return sum + item.quantity * item.unitPrice }, 0))
+                + (sale.receiptNumber ? ' · ' + sale.receiptNumber : sale.conflictMessage ? ' · ' + sale.conflictMessage : ' · Not server-saved')
+              row.append(label, status, detail); root.append(row)
+            })
+        }
+        function render() { renderProducts(); renderCart(); renderSales() }
+        document.getElementById('search').addEventListener('input', renderProducts)
+        document.getElementById('queue').addEventListener('click', function () {
+          if (!Object.keys(cart).length) return
+          var draft = {
+            idempotencyKey: crypto.randomUUID(),
+            tenantId: tenantId,
+            branchId: branchId,
+            branchName: branchName,
+            cashierId: cashierId || '',
+            paymentMethod: 'cash',
+            createdAt: new Date().toISOString(),
+            status: 'pending',
+            items: Object.keys(cart).map(function (id) {
+              var product = catalog.products.find(function (item) { return item.id === id })
+              return { productId: id, quantity: cart[id], unitPrice: Number(product.sellingPrice) }
+            })
+          }
+          put('drafts', draft).then(function () {
+            drafts.push(draft); cart = {}; render()
+            document.getElementById('sync-note').textContent = 'Sale saved in IndexedDB on this device—not server-saved. Reopen POS online to sync.'
+          }).catch(function () {
+            document.getElementById('sync-note').textContent = 'Could not save this sale locally; do not close this page until resolved.'
+          })
+        })
+        window.addEventListener('online', function () {
+          document.getElementById('sync-note').textContent = 'Connection restored. Return to Kontorol and sync pending sales.'
+          document.getElementById('return-online').hidden = false
+        })
+        document.getElementById('return-online').onclick = function () { window.location.href = '/' }
+        Promise.all([get('catalogs', 'active'), getAll('drafts')]).then(function (results) {
+          var active = results[0]
+          drafts = results[1] || []
+          if (!active) throw new Error('No active outlet')
+          tenantId = active.tenantId; branchId = active.branchId; cashierId = active.cashierId; branchName = active.branchName
+          return get('catalogs', tenantId + ':' + branchId)
+        }).then(function (record) {
+          if (!record || !record.catalog) throw new Error('No cached catalog')
+          catalog = record.catalog
+          document.getElementById('outlet').textContent = branchName + ' · Offline catalog cached ' + new Date(record.cachedAt).toLocaleString()
+          document.getElementById('pos').hidden = false
+          render()
+        }).catch(function () {
+          document.getElementById('outlet').textContent = 'Offline workspace'
+          document.getElementById('no-catalog').hidden = false
+        })
+      })()
+    </script>
+  </body>
+</html>

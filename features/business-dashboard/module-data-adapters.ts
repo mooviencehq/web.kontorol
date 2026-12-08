@@ -10,392 +10,781 @@ import {
   productService,
   purchasesService,
   reportsService,
+  settingsService,
   supplierService,
   teamService,
   platformAdminService,
-  tenantService,
 } from '@/services'
 
-type Row = Record<string, string>
+export type ModuleRowData = Record<string, string> & { _backendId: string }
+
+export type ModuleQueryContext = {
+  tenantId?: string
+  branchId?: string
+}
 
 function asArray(result: any): any[] {
   if (Array.isArray(result)) return result
   if (result && Array.isArray(result.items)) return result.items
+  if (result && Array.isArray(result.products)) return result.products
   if (result && Array.isArray(result.data)) return result.data
-  return []
+  throw new Error('The API returned an unexpected list response.')
 }
 
-const TEAM_ROLE_BY_LABEL: Record<string, string> = {
-  'Business owner': 'business_owner',
-  'Branch manager': 'branch_manager',
-  'Cashier / POS operator': 'cashier',
-  'Inventory officer': 'inventory_officer',
-  'Accountant': 'accountant',
-  'Procurement officer': 'procurement_officer',
-  'Sales representative': 'sales_representative',
-  'Auditor': 'auditor',
+function idOf(record: any): string | undefined {
+  const id = record?.id ?? record?._id
+  return id === undefined || id === null ? undefined : String(id)
 }
 
-function mapTeamRole(value: string): string {
-  if (!value) return 'cashier'
-  if (TEAM_ROLE_BY_LABEL[value]) return TEAM_ROLE_BY_LABEL[value]
-  return value.trim().toLowerCase().replace(/[\s/-]+/g, '_')
+function text(value: any): string {
+  if (value === undefined || value === null) return ''
+  if (Array.isArray(value)) {
+    return value.map((item) => typeof item === 'object'
+      ? [item.productName, item.name, item.quantity && `${item.quantity} ×`].filter(Boolean).join(' ')
+      : String(item)).join(', ')
+  }
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
 }
 
 function money(value: any): string {
-  const n = Number(value)
-  if (Number.isNaN(n)) return String(value ?? '')
-  return `₦${n.toLocaleString('en-NG')}`
+  if (value === undefined || value === null || value === '') return ''
+  const amount = Number(value)
+  return Number.isFinite(amount) ? `₦${amount.toLocaleString('en-NG')}` : String(value)
 }
 
-const adapters: Record<string, () => Promise<Row[]>> = {
-  pos: async () => {
-    const rows = asArray(await posService.list())
-    return rows.map((r: any, i: number) => ({
-      receipt: r.receipt || r.reference || r.id || `POS-${2080 + i}`,
-      customer: r.customer || r.customerName || 'Walk-in customer',
-      items: r.items || (Array.isArray(r.items) ? r.items.length + ' items' : '1 item'),
-      total: money(r.total ?? r.amount ?? 0),
-      payment: r.payment || r.paymentMethod || 'Cash',
-      status: r.status || 'Completed',
-    }))
-  },
-  orders: async () => {
-    const rows = asArray(await orderService.list())
-    return rows.map((r: any, i: number) => ({
-      _backendId: r.id || r._id || '',
-      order: r.order || r.reference || r.id || `KT-${2040 + i}`,
-      customer: r.customer || r.customerName || 'Customer',
-      channel: r.channel || 'In-store',
-      items: r.items || (Array.isArray(r.items) ? r.items.map((x: any) => x.productName).join(', ') : 'Items'),
-      total: money(r.total ?? r.amount ?? 0),
-      status: r.status || 'Completed',
-    }))
-  },
-  products: async () => {
-    const rows = asArray(await productService.list())
-    return rows.map((r: any) => ({
-      _backendId: r.id || r._id || '',
-      name: r.name || r.productName || 'Product',
-      sku: r.sku || r.barcode || r.id || '',
-      category: r.category || 'General',
-      price: money(r.sellingPrice ?? r.price ?? 0),
-      stock: `${r.quantity ?? r.stock ?? 0} units`,
-      visibility: r.visibility || (r.active === false ? 'Hidden' : 'Visible'),
-    }))
-  },
-  inventory: async () => {
-    const rows = asArray(await productService.list())
-    return rows.map((r: any) => ({
-      product: r.name || r.productName || 'Product',
-      sku: r.sku || r.barcode || r.id || '',
-      outlet: 'Main outlet',
-      onHand: `${r.quantity ?? r.stock ?? 0} units`,
-      reorder: `${r.reorderLevel ?? 0} units`,
-      condition: (r.quantity ?? 0) <= (r.reorderLevel ?? 0) ? 'Low stock' : 'Available',
-    }))
-  },
-  customers: async () => {
-    const rows = asArray(await customerService.list())
-    return rows.map((r: any) => ({
-      _backendId: r.id || r._id || '',
-      name: r.name || [r.firstName, r.lastName].filter(Boolean).join(' ') || 'Customer',
-      email: r.email || '',
-      phone: r.phone || '',
-      group: r.group || 'Retail',
-      points: String(r.points ?? r.loyaltyPoints ?? 0),
-      balance: money(r.balance ?? r.outstandingBalance ?? 0),
-    }))
-  },
-  suppliers: async () => {
-    const rows = asArray(await supplierService.list())
-    return rows.map((r: any) => ({
-      _backendId: r.id || r._id || '',
-      name: r.name || 'Supplier',
-      contact: r.contactPerson || r.contact || '',
-      email: r.email || '',
-      balance: money(r.balance ?? 0),
-      lastSupply: r.lastSupply || r.updatedAt || '',
-    }))
-  },
-  purchases: async () => {
-    const rows = asArray(await purchasesService.list())
-    return rows.map((r: any, i: number) => ({
-      reference: r.reference || r.id || `PO-${1040 + i}`,
-      supplier: r.supplier || r.supplierName || 'Supplier',
-      outlet: r.outlet || r.branch || 'Main outlet',
-      items: r.items || 'Items',
-      total: money(r.total ?? r.amount ?? 0),
-      status: r.status || 'Draft',
-    }))
-  },
-  finance: async () => {
-    const rows = asArray(await financeService.list())
-    return rows.map((r: any, i: number) => ({
-      type: r.type || 'Expense',
-      reference: r.reference || r.id || `TX-${1000 + i}`,
-      description: r.description || '',
-      date: r.date || r.createdAt || '',
-      account: r.account || r.accountName || 'General',
-      amount: money(r.amount ?? 0),
-    }))
-  },
-  'cash-register': async () => {
-    const rows = asArray(await cashRegisterService.list())
-    return rows.map((r: any, i: number) => ({
-      register: r.register || r.name || `Till ${i + 1}`,
-      outlet: r.outlet || r.branch || 'Main outlet',
-      cashier: r.cashier || r.cashierName || 'Cashier',
-      opening: money(r.opening ?? r.openingCash ?? 0),
-      sales: money(r.sales ?? r.cashSales ?? 0),
-      status: r.status || 'Open',
-    }))
-  },
-  'online-store': async () => {
-    const rows = asArray(await onlineStoreService.list())
-    return rows.map((r: any) => ({
-      _backendId: r.id || r._id || '',
-      name: r.productName || r.name || 'Product',
-      price: money(r.onlinePrice ?? r.price ?? 0),
-      visibility: r.isVisible ? 'Yes' : 'No',
-      purchasable: r.isPurchasable ? 'Yes' : 'No',
-      status: r.status || 'active',
-    }))
-  },
-  marketplace: async () => {
-    const rows = asArray(await marketplaceService.list())
-    return rows.map((r: any, i: number) => ({
-      provider: r.provider || 'Chowdeck',
-      outlet: r.outlet || r.branch || 'Main outlet',
-      merchant: r.merchant || r.merchantReference || r.reference || '',
-      markup: r.markup || '8%',
-      sync: r.sync || r.syncStatus || 'Connected',
-      lastSync: r.lastSync || r.updatedAt || '',
-    }))
-  },
-  'missed-sales': async () => {
-    const rows = asArray(await missedSalesService.list())
-    return rows.map((r: any) => ({
-      term: r.term || r.searchTerm || '',
-      missType: r.missType || r.type || 'Not stocked',
-      occurrences: String(r.occurrences ?? r.count ?? 0),
-      lastSearched: r.lastSearched || r.createdAt || '',
-      match: r.match || r.productMatch || 'Unmatched',
-      outlet: r.outlet || r.branch || 'Main outlet',
-    }))
-  },
-  reports: async () => {
-    const rows = asArray(await reportsService.list())
-    return rows.map((r: any, i: number) => ({
-      name: r.name || r.title || `Report ${i + 1}`,
-      period: r.period || 'This week',
-      metric: r.metric || '',
-      updated: r.updated || r.updatedAt || '',
-      owner: r.owner || r.preparedBy || '',
-    }))
-  },
-  team: async () => {
-    const rows = asArray(await teamService.list())
-    return rows.map((r: any) => ({
-      _backendId: r.id || r._id || '',
-      name: r.name || [r.firstName, r.lastName].filter(Boolean).join(' ') || 'Employee',
-      email: r.email || '',
-      role: r.role || 'Cashier / POS operator',
-      outlet: r.outlet || r.branch || 'All outlets',
-      status: r.status || 'Active',
-      lastActive: r.lastActive || r.updatedAt || '—',
-    }))
-  },
-  users: async () => {
-    const rows = asArray(await platformAdminService.users())
-    return rows.map((r: any, i: number) => ({
-      _backendId: r.id || r._id || '',
-      name: [r.firstName, r.lastName].filter(Boolean).join(' ') || r.name || `User ${i + 1}`,
-      email: r.email || '',
-      role: Array.isArray(r.roles) ? r.roles.join(', ') : (r.role || ''),
-      business: r.tenant?.name || r.business || '',
-      status: r.suspended ? 'Suspended' : (r.emailVerified ? 'Active' : 'Invite pending'),
-      lastActive: r.lastLoginAt || r.updatedAt || '',
-    }))
-  },
-  tenants: async () => {
-    const rows = asArray(await platformAdminService.tenants())
-    return rows.map((r: any, i: number) => ({
-      business: r.business || r.name || r.tenantName || `Business ${i + 1}`,
-      slug: r.slug || r.tenantSlug || '',
-      owner: r.owner || r.ownerName || '',
-      plan: r.plan || 'Starter',
-      status: r.status || 'Active',
-      branches: String(r.branches ?? r.branchCount ?? 0),
-    }))
-  },
-  subscriptions: async () => {
-    const rows = asArray(await platformAdminService.tenants())
-    return rows.map((r: any, i: number) => ({
-      business: r.business || r.name || r.tenantName || `Business ${i + 1}`,
-      plan: r.plan || 'Starter',
-      billing: 'Monthly',
-      renewal: r.trialEndsAt || r.updatedAt || '',
-      amount: '',
-      status: r.status || (r.active === false ? 'Suspended' : 'Active'),
-    }))
-  },
-  support: async () => {
-    const rows = asArray(await platformAdminService.supportTickets())
-    return rows.map((r: any, i: number) => ({
-      ticket: r.ticket || r.reference || r.id || `SUP-${4800 + i}`,
-      business: r.business || r.tenantName || '',
-      requester: r.requester || r.requesterName || '',
-      subject: r.subject || '',
-      priority: r.priority || 'Normal',
-      status: r.status || 'Open',
-    }))
-  },
-  analytics: async () => {
-    try {
-      const data = await platformAdminService.analytics()
-      const rows = Array.isArray(data?.reports) ? data.reports : []
-      return rows.map((r: any, i: number) => ({
-        _backendId: r.id || '',
-        report: r.report || r.name || `Report ${i + 1}`,
-        period: r.period || 'All time',
-        metric: r.metric || '',
-        change: r.change || '',
-        generated: r.generated || r.generatedAt || '',
-        owner: r.owner || 'Platform',
-      }))
-    } catch {
-      return []
+function stringId(record: any): string | undefined {
+  return idOf(record)
+}
+
+function rowsWithIds(records: any[], map: (record: any) => Record<string, string>): ModuleRowData[] {
+  return records.map((record) => ({ ...map(record), _backendId: stringId(record) ?? '' }))
+}
+
+const listParams = { limit: 100 }
+
+const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleRowData[]>> = {
+  pos: async () => rowsWithIds(asArray(await posService.list(listParams)), (r) => ({
+    receipt: text(r.receiptNumber ?? r.receipt ?? r.reference),
+    customer: text(r.customerName ?? r.customer?.name),
+    items: text(r.items),
+    total: money(r.total ?? r.amount),
+    payment: text(r.paymentMethod ?? r.payment),
+    status: text(r.status),
+  })),
+  orders: async () => rowsWithIds(asArray(await orderService.list(listParams)), (r) => ({
+    order: text(r.orderNumber ?? r.order ?? r.reference),
+    customer: text(r.customerName ?? r.customer?.name),
+    channel: text(r.channel),
+    items: text(r.items),
+    total: money(r.total ?? r.amount),
+    status: text(r.status),
+  })),
+  products: async (context) => rowsWithIds(asArray(await productService.list({
+    ...listParams,
+    ...(context?.tenantId ? { tenantId: context.tenantId } : {}),
+    ...(context?.branchId ? { branchId: context.branchId } : {}),
+  })), (r) => ({
+    name: text(r.name ?? r.productName),
+    sku: text(r.sku ?? r.barcode),
+    categoryId: text(r.categoryName ?? r.categoryId),
+    price: money(r.sellingPrice ?? r.price),
+    stock: text(r.stockQty ?? r.quantity ?? r.stock),
+    visibility: r.isPrescriptionRequired
+      ? 'Prescription required'
+      : r.isFeatured
+        ? 'Featured'
+        : r.isOnlineVisible === false
+          ? 'Hidden'
+          : r.isOnlineVisible === true
+            ? 'Visible'
+            : text(r.visibility),
+  })),
+  inventory: async (context) => rowsWithIds(asArray(await productService.list({
+    ...listParams,
+    ...(context?.tenantId ? { tenantId: context.tenantId } : {}),
+    ...(context?.branchId ? { branchId: context.branchId } : {}),
+  })), (r) => {
+    const stock = r.stockQty ?? r.quantity ?? r.stock
+    const reorder = r.reorderPoint ?? r.reorderLevel
+    return {
+      product: text(r.name ?? r.productName),
+      sku: text(r.sku ?? r.barcode),
+      outlet: text(r.branchName ?? r.branchId),
+      onHand: text(stock),
+      reorder: text(reorder),
+      condition: r.lowStock === true || (stock != null && reorder != null && Number(stock) <= Number(reorder))
+        ? 'Low stock'
+        : '',
     }
-  },
+  }),
+  customers: async (context) => rowsWithIds(asArray(await customerService.list({
+    ...listParams,
+    ...(context?.branchId ? { branchId: context.branchId } : {}),
+  })), (r) => ({
+    name: text(r.name ?? [r.firstName, r.lastName].filter(Boolean).join(' ')),
+    email: text(r.email),
+    phone: text(r.phone),
+    group: text(r.group),
+    points: text(r.loyaltyPoints ?? r.points),
+    balance: money(r.balance ?? r.outstandingBalance),
+  })),
+  suppliers: async () => rowsWithIds(asArray(await supplierService.list(listParams)), (r) => ({
+    name: text(r.name),
+    contact: text(r.contactPerson ?? r.contact),
+    email: text(r.email),
+    balance: money(r.balance),
+    lastSupply: text(r.lastSupply ?? r.updatedAt),
+  })),
+  purchases: async () => rowsWithIds(asArray(await purchasesService.list(listParams)), (r) => ({
+    reference: text(r.poNumber ?? r.reference),
+    supplier: text(r.supplierName ?? r.supplier?.name),
+    outlet: text(r.branchName ?? r.branchId),
+    items: text(r.items),
+    total: money(r.total ?? r.amount),
+    status: text(r.status),
+  })),
+  finance: async () => rowsWithIds(asArray(await financeService.list(listParams)), (r) => ({
+    type: text(r.type),
+    reference: text(r.category ?? r.source),
+    description: text(r.description),
+    date: text(r.date ?? r.createdAt),
+    account: text(r.paymentMethod),
+    amount: money(r.amount),
+  })),
+  'cash-register': async () => rowsWithIds(asArray(await cashRegisterService.list(listParams)), (r) => ({
+    register: text(r.name ?? r.registerName),
+    outlet: text(r.branchName ?? r.branchId),
+    cashier: text(r.openedByName ?? r.cashierName),
+    opening: money(r.openingBalance ?? r.opening),
+    sales: money(r.cashSales ?? r.sales),
+    status: text(r.status),
+  })),
+  'online-store': async () => rowsWithIds(asArray(await onlineStoreService.list(listParams)), (r) => ({
+    name: text(r.productName ?? r.name),
+    price: money(r.onlinePrice ?? r.sellingPrice ?? r.price),
+    visibility: r.isVisible === undefined && r.isOnlineVisible === undefined
+      ? ''
+      : (r.isVisible ?? r.isOnlineVisible) ? 'Yes' : 'No',
+    purchasable: r.isPurchasable === undefined && r.isOnlinePurchasable === undefined
+      ? ''
+      : (r.isPurchasable ?? r.isOnlinePurchasable) ? 'Yes' : 'No',
+    status: text(r.status),
+  })),
+  marketplace: async () => rowsWithIds(asArray(await marketplaceService.list(listParams)), (r) => ({
+    provider: text(r.platform ?? r.provider),
+    outlet: text(r.branchName ?? r.branchId),
+    merchant: text(r.merchantReference ?? r.reference),
+    markup: text(r.markupPercent ?? r.markup),
+    sync: text(r.status ?? r.syncStatus),
+    lastSync: text(r.lastSyncAt ?? r.lastSync),
+  })),
+  'missed-sales': async () => rowsWithIds(asArray(await missedSalesService.list(listParams)), (r) => ({
+    term: text(r.productName ?? r.term ?? r.searchTerm),
+    missType: text(r.reason ?? r.missType ?? r.type),
+    occurrences: text(r.quantity ?? r.occurrences ?? r.count),
+    lastSearched: text(r.lastSearched ?? r.createdAt),
+    match: text(r.matchedOrderId ?? r.matchedProductName),
+    outlet: text(r.branchName ?? r.branchId),
+  })),
+  reports: async () => rowsWithIds(asArray(await reportsService.list(listParams)), (r) => ({
+    name: text(r.name ?? r.type),
+    period: text(r.params?.period),
+    metric: text(r.params?.metric ?? r.result?.metric),
+    updated: text(r.updatedAt ?? r.createdAt),
+    owner: text(r.owner ?? r.preparedBy),
+  })),
+  team: async () => rowsWithIds(asArray(await teamService.list(listParams)), (r) => ({
+    name: text(r.userName ?? r.name ?? [r.firstName, r.lastName].filter(Boolean).join(' ')),
+    email: text(r.email),
+    role: text(r.role),
+    outlet: text(r.branchName ?? r.branchId),
+    status: text(r.status),
+    lastActive: text(r.lastActive ?? r.updatedAt),
+  })),
   settings: async () => {
-    try {
-      const result = await platformAdminService.configs()
-      const rows = asArray(result)
-      return rows.map((r: any) => ({
-        _backendId: r.id || r._id || '',
-        setting: r.key || r.setting || '',
-        category: r.category || 'Platform',
-        value: r.isSecret ? '••••••' : (r.value ?? ''),
-        environment: r.isActive === false ? 'Disabled' : 'All environments',
-        status: r.isActive === false ? 'Disabled' : 'Enabled',
-      }))
-    } catch {
-      return []
+    const settings = await settingsService.get()
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+      throw new Error('The settings API returned an unexpected response.')
     }
+    return Object.entries(settings).map(([key, value]) => ({
+      _backendId: '',
+      setting: key,
+      value: text(value),
+      category: '',
+      updated: '',
+      owner: '',
+    }))
   },
-
+  users: async () => rowsWithIds(asArray(await platformAdminService.users()), (r) => ({
+    name: text([r.firstName, r.lastName].filter(Boolean).join(' ') || r.name),
+    email: text(r.email),
+    role: text(Array.isArray(r.roles) ? r.roles.join(', ') : r.role),
+    business: text(r.tenant?.name ?? r.business),
+    status: r.suspended ? 'Suspended' : r.emailVerified ? 'Active' : 'Invite pending',
+    lastActive: text(r.lastLoginAt ?? r.updatedAt),
+  })),
+  tenants: async () => rowsWithIds(asArray(await platformAdminService.tenants()), (r) => ({
+    business: text(r.business ?? r.name ?? r.tenantName),
+    slug: text(r.slug ?? r.tenantSlug),
+    owner: text(r.owner ?? r.ownerName),
+    plan: text(r.plan),
+    status: text(r.status),
+    branches: text(r.branches ?? r.branchCount),
+  })),
+  subscriptions: async () => rowsWithIds(asArray(await platformAdminService.tenants()), (r) => ({
+    business: text(r.business ?? r.name ?? r.tenantName),
+    plan: text(r.plan),
+    billing: text(r.billingPeriod),
+    renewal: text(r.trialEndsAt ?? r.renewalAt),
+    amount: money(r.amount),
+    status: text(r.status),
+  })),
+  support: async () => rowsWithIds(asArray(await platformAdminService.supportTickets()), (r) => ({
+    ticket: text(r.ticket ?? r.reference ?? r.id),
+    business: text(r.business ?? r.tenantName),
+    requester: text(r.requester ?? r.requesterName),
+    subject: text(r.subject),
+    priority: text(r.priority),
+    status: text(r.status),
+  })),
+  analytics: async () => {
+    const data = await platformAdminService.analytics()
+    if (!Array.isArray(data?.reports)) throw new Error('The analytics API returned an unexpected response.')
+    return rowsWithIds(data.reports, (r) => ({
+      report: text(r.report ?? r.name),
+      period: text(r.period),
+      metric: text(r.metric),
+      change: text(r.change),
+      generated: text(r.generated ?? r.generatedAt),
+      owner: text(r.owner),
+    }))
+  },
 }
 
-export async function fetchModuleRows(section: string): Promise<Row[] | null> {
+export async function fetchModuleRows(
+  section: string,
+  context?: ModuleQueryContext,
+): Promise<ModuleRowData[]> {
   const adapter = adapters[section]
-  if (!adapter) return null
-  try {
-    return await adapter()
-  } catch {
-    return null
-  }
+  if (!adapter) throw new Error(`No live data adapter is configured for "${section}".`)
+  return adapter(context)
 }
 
 export type ModuleCrud = {
-  create: (values: Record<string, string>) => Promise<any>
-  update: (id: string, values: Record<string, string>) => Promise<any>
-  remove: (id: string) => Promise<void>
+  create?: (values: Record<string, string>) => Promise<any>
+  update?: (id: string, values: Record<string, string>) => Promise<any>
+  remove?: (id: string) => Promise<void>
 }
 
-export function getModuleCrud(section: string): ModuleCrud | null {
+function numericValue(value?: string): number | undefined {
+  if (!value) return undefined
+  const parsed = Number(value.replace(/[^\d.-]/g, ''))
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function mapTeamRole(value: string): string {
+  const roleByLabel: Record<string, string> = {
+    'Business owner': 'business_owner',
+    'Branch manager': 'branch_manager',
+    'Cashier / POS operator': 'cashier',
+    'Inventory officer': 'inventory_officer',
+    'Accountant': 'accountant',
+    'Procurement officer': 'procurement_officer',
+    'Sales representative': 'sales_representative',
+    'Auditor': 'auditor',
+  }
+  return roleByLabel[value] ?? value.trim().toLowerCase().replace(/[\s/-]+/g, '_')
+}
+
+export function getModuleCrud(section: string, context?: ModuleQueryContext): ModuleCrud | null {
   switch (section) {
     case 'products':
       return {
-        create: async (v) => productService.create({
-          name: v.name, sku: v.sku, category: v.category,
-          sellingPrice: Number(v.price?.replace(/[^\d.]/g, '') || 0),
-          quantity: Number(v.stock?.replace(/[^\d.]/g, '') || 0),
+        create: (v) => productService.create({
+          tenantId: context?.tenantId,
+          branchId: context?.branchId,
+          name: v.name,
+          sku: v.sku,
+          categoryId: v.categoryId,
+          sellingPrice: numericValue(v.price),
+          quantity: numericValue(v.stock),
+          isOnlineVisible: v.visibility !== 'Hidden',
+          isFeatured: v.visibility === 'Featured',
+          isPrescriptionRequired: v.visibility === 'Prescription required',
         }),
-        update: async (id, v) => productService.update(id, {
-          name: v.name, sku: v.sku, category: v.category,
-          sellingPrice: Number(v.price?.replace(/[^\d.]/g, '') || 0),
-          quantity: Number(v.stock?.replace(/[^\d.]/g, '') || 0),
+        update: (id, v) => productService.update(id, {
+          tenantId: context?.tenantId,
+          branchId: context?.branchId,
+          name: v.name,
+          sku: v.sku,
+          categoryId: v.categoryId,
+          sellingPrice: numericValue(v.price),
+          quantity: numericValue(v.stock),
+          isOnlineVisible: v.visibility !== 'Hidden',
+          isFeatured: v.visibility === 'Featured',
+          isPrescriptionRequired: v.visibility === 'Prescription required',
         }),
-        remove: async (id) => { await productService.remove(id) },
+        remove: (id) => productService.remove(id, context?.tenantId),
       }
     case 'customers':
       return {
-        create: async (v) => customerService.create({
-          name: v.name, email: v.email, phone: v.phone,
+        create: (v) => customerService.create({
+          name: v.name,
+          email: v.email,
+          phone: v.phone,
+          group: v.group,
+          loyaltyPoints: numericValue(v.points),
+          balance: numericValue(v.balance),
         }),
-        update: async (id, v) => customerService.update(id, {
-          name: v.name, email: v.email, phone: v.phone,
+        update: (id, v) => customerService.update(id, {
+          name: v.name,
+          email: v.email,
+          phone: v.phone,
+          group: v.group,
+          loyaltyPoints: numericValue(v.points),
+          balance: numericValue(v.balance),
         }),
-        remove: async (id) => { await customerService.remove(id) },
+        remove: (id) => customerService.remove(id),
       }
     case 'suppliers':
       return {
-        create: async (v) => supplierService.create({
-          name: v.name, contactPerson: v.contact, email: v.email,
+        create: (v) => supplierService.create({
+          name: v.name,
+          contactPerson: v.contact,
+          email: v.email,
+          phone: v.phone,
+          balance: numericValue(v.balance),
         }),
-        update: async (id, v) => supplierService.update(id, {
-          name: v.name, contactPerson: v.contact, email: v.email,
+        update: (id, v) => supplierService.update(id, {
+          name: v.name,
+          contactPerson: v.contact,
+          email: v.email,
+          phone: v.phone,
         }),
-        remove: async (id) => { await supplierService.remove(id) },
+        remove: (id) => supplierService.remove(id),
       }
     case 'orders':
       return {
-        create: async (v) => orderService.create({
-          customerName: v.customer, total: Number(v.total?.replace(/[^\d.]/g, '') || 0),
+        create: (v) => orderService.create({
+          orderNumber: v.order,
+          customerName: v.customer,
+          channel: v.channel,
+          total: numericValue(v.total),
+          status: v.status,
         }),
-        update: async (id, v) => orderService.update(id, {
-          customerName: v.customer, total: Number(v.total?.replace(/[^\d.]/g, '') || 0),
+        update: (id, v) => orderService.update(id, {
+          orderNumber: v.order,
+          customerName: v.customer,
+          channel: v.channel,
+          total: numericValue(v.total),
         }),
-        remove: async (id) => { await orderService.remove(id) },
+        remove: (id) => orderService.remove(id),
       }
     case 'team':
       return {
-        create: async (v) => teamService.create({
-          name: v.name, email: v.email, role: mapTeamRole(v.role),
+        create: (v) => teamService.invite({
+          userName: v.name,
+          email: v.email,
+          role: mapTeamRole(v.role),
+          status: v.status,
         }),
-        update: async (id, v) => teamService.update(id, {
-          name: v.name, email: v.email, role: mapTeamRole(v.role),
+        update: (id, v) => teamService.update(id, {
+          userName: v.name,
+          email: v.email,
+          role: mapTeamRole(v.role),
+          status: v.status,
         }),
-        remove: async (id) => { await teamService.remove(id) },
+        remove: (id) => teamService.remove(id),
       }
-    case 'settings':
+    case 'purchases':
       return {
-        create: async (v) => platformAdminService.createConfig({
-          key: v.setting, category: v.category, value: v.value,
-          isActive: v.status !== 'Disabled',
+        create: (v) => purchasesService.create({
+          poNumber: v.reference,
+          supplierName: v.supplier,
+          total: numericValue(v.total),
+          status: v.status,
         }),
-        update: async (id, v) => platformAdminService.updateConfig(id, {
-          key: v.setting, category: v.category, value: v.value,
-          isActive: v.status !== 'Disabled',
+        update: (id, v) => purchasesService.update(id, {
+          poNumber: v.reference,
+          supplierName: v.supplier,
+          total: numericValue(v.total),
         }),
-        remove: async (id) => { await platformAdminService.deleteConfig(id) },
+        remove: (id) => purchasesService.remove(id),
       }
-    case 'settings':
+    case 'finance':
       return {
-        create: async (v) => platformAdminService.createConfig({
-          key: v.setting, category: v.category, value: v.value,
-          isActive: v.status !== 'Disabled',
+        create: (v) => financeService.create({
+          type: v.type?.toLowerCase(),
+          category: v.reference,
+          description: v.description,
+          date: v.date,
+          paymentMethod: v.account,
+          amount: numericValue(v.amount),
         }),
-        update: async (id, v) => platformAdminService.updateConfig(id, {
-          key: v.setting, category: v.category, value: v.value,
-          isActive: v.status !== 'Disabled',
+        update: (id, v) => financeService.update(id, {
+          category: v.reference,
+          description: v.description,
+          date: v.date,
+          paymentMethod: v.account,
+          amount: numericValue(v.amount),
         }),
-        remove: async (id) => { await platformAdminService.deleteConfig(id) },
+        remove: (id) => financeService.remove(id),
+      }
+    case 'cash-register':
+      return {
+        create: (v) => cashRegisterService.open({
+          openingBalance: numericValue(v.opening),
+          openedByName: v.cashier,
+        }),
+        update: (id, v) => cashRegisterService.update(id, {
+          openingBalance: numericValue(v.opening),
+          openedByName: v.cashier,
+        }),
+        remove: (id) => cashRegisterService.remove(id),
+      }
+    case 'online-store':
+      return {
+        update: (id, v) => onlineStoreService.update(id, {
+          sellingPrice: numericValue(v.price),
+          isOnlineVisible: v.visibility === 'Yes',
+          isOnlinePurchasable: v.purchasable === 'Yes',
+        }),
+        remove: (id) => onlineStoreService.remove(id),
+      }
+    case 'marketplace':
+      return {
+        create: (v) => marketplaceService.connect({
+          platform: v.provider,
+          settings: {
+            outlet: v.outlet,
+            merchantReference: v.merchant,
+            markupPercent: numericValue(v.markup),
+          },
+        }),
+        update: (id, v) => marketplaceService.update(id, {
+          markupPercent: numericValue(v.markup),
+        }),
+        remove: (id) => marketplaceService.remove(id),
+      }
+    case 'missed-sales':
+      return {
+        create: (v) => missedSalesService.create({
+          productName: v.term,
+          reason: v.missType,
+          quantity: numericValue(v.occurrences),
+        }),
+        update: (id, v) => missedSalesService.update(id, {
+          productName: v.term,
+          reason: v.missType,
+          quantity: numericValue(v.occurrences),
+        }),
+        remove: (id) => missedSalesService.remove(id),
+      }
+    case 'reports':
+      return {
+        create: (v) => reportsService.create({
+          name: v.name,
+          type: v.name,
+          params: { period: v.period, metric: v.metric },
+        }),
+        update: (id, v) => reportsService.update(id, {
+          name: v.name,
+          type: v.name,
+          params: { period: v.period, metric: v.metric },
+        }),
+        remove: (id) => reportsService.remove(id),
       }
     case 'support':
       return {
-        create: async (v) => platformAdminService.createSupportTicket({
-          subject: v.subject, description: v.subject, priority: v.priority, status: v.status,
+        create: (v) => platformAdminService.createSupportTicket({
+          subject: v.subject,
+          description: v.subject,
+          priority: v.priority,
+          status: v.status,
         }),
-        update: async (id, v) => platformAdminService.updateSupportTicket(id, {
-          subject: v.subject, priority: v.priority, status: v.status,
+        update: (id, v) => platformAdminService.updateSupportTicket(id, {
+          subject: v.subject,
+          priority: v.priority,
+          status: v.status,
         }),
-        remove: async (id) => { await platformAdminService.remove(id) },
+        remove: (id) => platformAdminService.remove(id),
       }
     default:
       return null
   }
+}
+
+const actionSupport: Record<string, readonly string[]> = {
+  pos: ['Resume held sale', 'Process refund', 'Process return'],
+  orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup'],
+  products: ['Adjust availability'],
+  inventory: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],
+  customers: ['Record customer payment'],
+  suppliers: ['Record supplier payment'],
+  purchases: ['Approve purchase order', 'Receive remaining goods', 'Return received goods'],
+  'cash-register': ['Close shift', 'Reconcile shift'],
+  'online-store': ['Configure storefront', 'Add delivery zone', 'Update visibility'],
+  marketplace: ['Sync this outlet', 'Review marketplace orders', 'Disconnect marketplace'],
+  reports: ['Run report'],
+  'missed-sales': ['Match to order'],
+  team: ['Suspend / reactivate access'],
+  settings: ['Edit setting'],
+}
+
+export function isModuleActionSupported(section: string, action: string): boolean {
+  return Boolean(actionSupport[section]?.includes(action))
+}
+
+export function supportsBranchFilter(section: string): boolean {
+  return section === 'products' || section === 'inventory' || section === 'customers'
+}
+
+export async function executeModuleAction(
+  section: string,
+  action: string,
+  row: ModuleRowData | undefined,
+  values: Record<string, string>,
+  context?: ModuleQueryContext,
+): Promise<unknown> {
+  const recordId = row?._backendId
+  const requireRecordId = () => {
+    if (!recordId) throw new Error('This API record has no ID; the action cannot be sent.')
+    return recordId
+  }
+
+  if (section === 'settings' && action === 'Edit setting') {
+    const key = row?.setting
+    const allowedKeys = ['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter', 'status']
+    if (!key || !allowedKeys.includes(key)) throw new Error('This setting cannot be edited by the business settings API.')
+    if (!values.value) throw new Error('Enter a value for this setting.')
+    const settingValue = key === 'taxRate' ? numericValue(values.value) : values.value
+    if (key === 'taxRate' && settingValue === undefined) throw new Error('Enter a valid tax rate.')
+    await settingsService.update({ [key]: settingValue })
+    return
+  }
+
+  if (section === 'pos' && action === 'Resume held sale') {
+    await posService.resume(requireRecordId())
+    return
+  }
+  if (section === 'pos' && action === 'Process refund') {
+    await posService.refund(requireRecordId(), { reason: values.reason })
+    return
+  }
+  if (section === 'pos' && action === 'Process return') {
+    await posService.return(requireRecordId(), { reason: values.reason })
+    return
+  }
+  if (section === 'orders') {
+    if (action === 'Update order status') {
+      if (!values.status) throw new Error('Choose an order status before saving.')
+      const normalizedStatus = values.status.toLowerCase().replace(/[\s/-]+/g, '_')
+      const status = normalizedStatus === 'ready_for_pickup' ? 'ready' : normalizedStatus
+      await orderService.updateStatus(requireRecordId(), status)
+      return
+    }
+    if (action === 'Refund order') {
+      await orderService.refund(requireRecordId(), { reason: values.reason })
+      return
+    }
+    if (action === 'Cancel order / return') {
+      await orderService.cancel(requireRecordId(), { reason: values.reason })
+      return
+    }
+    if (action === 'Mark ready for pickup') {
+      await orderService.markReady(requireRecordId())
+      return
+    }
+  }
+  if (section === 'products' && action === 'Adjust availability') {
+    const visibility = values.visibility
+    if (!visibility) throw new Error('Choose an online visibility value.')
+    await productService.update(requireRecordId(), {
+      tenantId: context?.tenantId,
+      branchId: context?.branchId,
+      isOnlineVisible: visibility !== 'Hidden',
+      isFeatured: visibility === 'Featured',
+      isPrescriptionRequired: visibility === 'Prescription required',
+    })
+    return
+  }
+  if (section === 'inventory' && action === 'Receive stock') {
+    const quantity = numericValue(values.quantity)
+    if (quantity === undefined || quantity <= 0) throw new Error('Enter a quantity greater than zero.')
+    await productService.stockIn(requireRecordId(), {
+      quantity,
+      notes: values.notes,
+      branchId: context?.branchId,
+      tenantId: context?.tenantId,
+    })
+    return
+  }
+  if (section === 'inventory' && action === 'Transfer stock') {
+    const quantity = numericValue(values.quantity)
+    if (quantity === undefined || quantity <= 0) throw new Error('Enter a quantity greater than zero.')
+    await productService.transfer(requireRecordId(), {
+      quantity,
+      fromBranchId: values.fromBranchId,
+      toBranchId: values.toBranchId,
+      notes: values.notes,
+      tenantId: context?.tenantId,
+    })
+    return
+  }
+  if (section === 'inventory' && action === 'Adjust stock') {
+    const quantityChange = numericValue(values.quantityChange)
+    if (quantityChange === undefined || quantityChange === 0) throw new Error('Enter a non-zero quantity change.')
+    if (!values.reason.trim()) throw new Error('Enter a reason for the stock adjustment.')
+    await productService.adjustStock(requireRecordId(), { quantityChange, reason: values.reason })
+    return
+  }
+  if (section === 'inventory' && action === 'Record damaged goods') {
+    const quantity = numericValue(values.quantity)
+    if (quantity === undefined || quantity <= 0) throw new Error('Enter a quantity greater than zero.')
+    await productService.recordDamaged(requireRecordId(), {
+      quantity,
+      reason: values.reason,
+      notes: values.notes,
+      branchId: context?.branchId,
+      tenantId: context?.tenantId,
+    })
+    return
+  }
+  if (section === 'inventory' && action === 'Record expired goods') {
+    const quantity = numericValue(values.quantity)
+    if (quantity === undefined || quantity <= 0) throw new Error('Enter an expired quantity greater than zero.')
+    if (!values.expiryDate) throw new Error('Enter the product expiry date.')
+    await productService.recordExpired(requireRecordId(), { quantity, expiryDate: values.expiryDate })
+    return
+  }
+  if (section === 'customers' && action === 'Record customer payment') {
+    const amount = numericValue(values.amount)
+    if (amount === undefined || amount <= 0) throw new Error('Enter a payment amount greater than zero.')
+    await customerService.adjustCredit(requireRecordId(), {
+      amount: -amount,
+      type: 'payment',
+      reference: values.reference,
+      reason: values.reason,
+    })
+    return
+  }
+  if (section === 'customers' && action === 'Download statement') {
+    return customerService.statement(requireRecordId())
+  }
+  if (section === 'suppliers' && action === 'Record supplier payment') {
+    const amount = numericValue(values.amount)
+    if (amount === undefined || amount <= 0) throw new Error('Enter a payment amount greater than zero.')
+    await supplierService.recordPayment(requireRecordId(), {
+      amount,
+      reference: values.reference,
+      method: values.method,
+      notes: values.notes,
+    })
+    return
+  }
+  if (section === 'suppliers' && action === 'Download statement') {
+    return supplierService.statement(requireRecordId())
+  }
+  if (section === 'purchases' && action === 'Approve purchase order') {
+    await purchasesService.approve(requireRecordId())
+    return
+  }
+  if (section === 'purchases' && action === 'Receive remaining goods') {
+    await purchasesService.receive(requireRecordId())
+    return
+  }
+  if (section === 'purchases' && action === 'Return received goods') {
+    await purchasesService.return(requireRecordId(), { notes: values.notes })
+    return
+  }
+  if (section === 'orders' && action === 'Download receipt') {
+    return orderService.printReceipt(requireRecordId())
+  }
+  if (section === 'cash-register' && action === 'Close shift') {
+    const closingBalance = numericValue(values.closingBalance)
+    if (closingBalance === undefined) throw new Error('Enter the closing cash amount.')
+    await cashRegisterService.close(requireRecordId(), { closingBalance, notes: values.notes })
+    return
+  }
+  if (section === 'cash-register' && action === 'Reconcile shift') {
+    const countedCash = numericValue(values.countedCash)
+    if (countedCash === undefined) throw new Error('Enter the counted cash amount.')
+    await cashRegisterService.reconcile(requireRecordId(), { countedCash, notes: values.notes })
+    return
+  }
+  if (section === 'online-store' && action === 'Update visibility') {
+    if (!values.visibility || !values.purchasable) throw new Error('Choose visibility and purchase availability.')
+    await onlineStoreService.update(requireRecordId(), {
+      isOnlineVisible: values.visibility === 'Yes',
+      isOnlinePurchasable: values.purchasable === 'Yes',
+    })
+    return
+  }
+  if (section === 'online-store' && action === 'Configure storefront') {
+    await onlineStoreService.updateConfig({
+      storeName: values.storeName,
+      domain: values.domain,
+      currency: values.currency,
+    })
+    return
+  }
+  if (section === 'online-store' && action === 'Add delivery zone') {
+    let zones: unknown
+    try {
+      zones = JSON.parse(values.zones)
+    } catch {
+      throw new Error('Delivery zones must be valid JSON.')
+    }
+    if (!Array.isArray(zones)) throw new Error('Delivery zones must be a JSON array.')
+    await onlineStoreService.deliveryZones({ zones })
+    return
+  }
+  if (section === 'marketplace' && action === 'Sync this outlet') {
+    await marketplaceService.sync(requireRecordId())
+    return
+  }
+  if (section === 'marketplace' && action === 'Disconnect marketplace') {
+    await marketplaceService.disconnect(requireRecordId())
+    return
+  }
+  if (section === 'marketplace' && action === 'Review marketplace orders') {
+    return marketplaceService.orders(requireRecordId())
+  }
+  if (section === 'missed-sales' && action === 'Match to order') {
+    await missedSalesService.match(requireRecordId(), {
+      orderId: values.orderId,
+      restock: values.restock === 'Yes',
+      notes: values.notes,
+    })
+    return
+  }
+  if (section === 'team' && action === 'Suspend / reactivate access') {
+    if (/suspend/i.test(row?.status ?? '')) await teamService.reactivate(requireRecordId())
+    else await teamService.suspend(requireRecordId())
+    return
+  }
+  if (section === 'reports' && action === 'Run report') {
+    const params = { from: values.from || undefined, to: values.to || undefined }
+    switch (values.name) {
+      case 'Sales summary':
+        return reportsService.salesSummary(params)
+      case 'Product performance':
+        return reportsService.topProducts(params)
+      case 'Inventory valuation':
+        return reportsService.inventoryValuation(params)
+      case 'Low stock':
+        return reportsService.lowStock(params)
+      case 'Profit & loss':
+        return reportsService.profitLoss(params)
+      case 'Tax report':
+        return reportsService.taxReport(params)
+      default:
+        throw new Error('Choose a report supported by the backend.')
+    }
+  }
+
+  throw new Error(`No backend action is configured for "${action}" in "${section}".`)
 }
 
 export const supportedModuleSections = Object.keys(adapters)

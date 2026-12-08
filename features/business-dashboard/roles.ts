@@ -28,12 +28,6 @@ export const businessRoles = [
 
 export type BusinessRole = (typeof businessRoles)[number]
 
-export const demoWorkspaces = [] as const
-
-export function getWorkspaceBranches(tenantSlug: string): string[] {
-  return []
-}
-
 export const businessRoleLabels: Record<BusinessRole, string> = {
   business_owner: 'Business owner',
   branch_manager: 'Branch manager',
@@ -69,7 +63,7 @@ export const workspaceNavigation: readonly WorkspaceNavigationGroup[] = [
     items: [
       { label: 'Overview', section: 'overview', icon: LayoutDashboard, roles: allBusinessRoles },
       { label: 'Point of sale', section: 'pos', icon: ShoppingCart, roles: ['business_owner', 'branch_manager', 'cashier'] },
-      { label: 'Orders', section: 'orders', icon: BriefcaseBusiness, roles: ['business_owner', 'branch_manager', 'cashier', 'sales_representative'], count: '8' },
+      { label: 'Orders', section: 'orders', icon: BriefcaseBusiness, roles: ['business_owner', 'branch_manager', 'cashier', 'sales_representative'] },
     ],
   },
   {

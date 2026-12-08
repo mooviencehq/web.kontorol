@@ -1,8 +1,8 @@
 import api from './api'
 
 export const dashboardService = {
-  overview: async () => {
-    const res = await api.get('/dashboard/overview')
+  overview: async (params?: Record<string, unknown>) => {
+    const res = await api.get('/dashboard/overview', { params })
     return res.data.data
   },
   salesChart: async (params?: Record<string, unknown>) => {
@@ -13,8 +13,8 @@ export const dashboardService = {
     const res = await api.get('/dashboard/top-products')
     return res.data.data
   },
-  lowStock: async () => {
-    const res = await api.get('/dashboard/low-stock')
+  lowStock: async (params?: Record<string, unknown>) => {
+    const res = await api.get('/dashboard/low-stock', { params })
     return res.data.data
   },
 }

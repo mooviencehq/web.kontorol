@@ -33,6 +33,10 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     }
 
     const isPlatform = Array.isArray(user?.roles) && user!.roles.some((role) => PLATFORM_ROLES.includes(role))
+    if (user?.roles?.includes('business_owner') && user.onboardingCompleted === false) {
+      if (pathname !== '/onboarding/business') router.replace('/onboarding/business')
+      return
+    }
     if (user && !isPlatform && (!user.firstName || !user.lastName || !user.businessName)) {
       if (pathname !== '/auth/profile') router.replace('/auth/profile')
     }

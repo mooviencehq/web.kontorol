@@ -18,6 +18,14 @@ export const supplierService = {
     const res = await api.put(`/suppliers/${id}`, payload)
     return res.data.data as Supplier
   },
+  recordPayment: async (id: string, payload: { amount: number; reference?: string; method?: string; notes?: string; paidAt?: string }) => {
+    const res = await api.post(`/suppliers/${id}/payment`, payload)
+    return res.data.data
+  },
+  statement: async (id: string) => {
+    const res = await api.get(`/suppliers/${id}/statement`)
+    return res.data.data
+  },
   remove: async (id: string) => {
     await api.delete(`/suppliers/${id}`)
   },

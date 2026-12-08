@@ -14,6 +14,16 @@ export const businessService = {
     return res.data.data as PlanOverview
   },
 
+  onboarding: async () => {
+    const res = await api.get('/businesses/me/onboarding')
+    return res.data.data
+  },
+
+  completeOnboarding: async (payload: Record<string, unknown>) => {
+    const res = await api.put('/businesses/me/onboarding', payload)
+    return res.data.data
+  },
+
   changePlan: async (plan: string): Promise<PlanOverview> => {
     const res = await api.patch('/businesses/plan', { plan })
     return res.data.data as PlanOverview

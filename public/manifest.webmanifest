@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Kontorol Business",
+  "short_name": "Kontorol",
+  "description": "Business operations and offline point of sale.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#6d42b5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

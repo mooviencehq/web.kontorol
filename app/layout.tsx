@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import Providers from '@/components/providers'
+import PwaRegistration from '@/components/pwa-registration'
 import './globals.css'
 import '../features/business-dashboard/dashboard.css'
 
@@ -8,6 +9,7 @@ export const metadata: Metadata = {
   title: 'Kontorol — Run your business. Not around it.',
   description: 'Inventory, sales, and every moving part—together at last. Kontorol is the operating system for modern retail businesses.',
   applicationName: 'Kontorol',
+  manifest: '/manifest.webmanifest',
   keywords: ['Kontorol', 'retail management', 'inventory management', 'point of sale', 'business operations'],
   openGraph: {
     title: 'Kontorol — Run your business. Not around it.',
@@ -28,7 +30,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: 'white',
+  themeColor: '#6d42b5',
 }
 
 export default function RootLayout({
@@ -40,6 +42,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="antialiased">
         <Providers>{children}</Providers>
+        <PwaRegistration />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

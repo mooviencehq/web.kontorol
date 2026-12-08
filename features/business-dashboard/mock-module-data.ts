@@ -1,31 +1,34 @@
-export type MockField = {
+export type ModuleField = {
   key: string
   label: string
   type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea'
   options?: readonly string[]
+  required?: boolean
 }
 
-export type MockRecord = Record<string, string>
+export type ModuleRecord = Record<string, string>
+export type MockField = ModuleField
+export type MockRecord = ModuleRecord
 
-export type MockModuleConfig = {
+export type ModuleConfig = {
   title: string
   description: string
   createLabel: string
   columns: readonly { key: string; label: string }[]
-  fields: readonly MockField[]
+  fields: readonly ModuleField[]
   actions: readonly string[]
   rowActions?: readonly string[]
-  records: readonly MockRecord[]
 }
+export type MockModuleConfig = ModuleConfig & { records?: readonly MockRecord[] }
 
 const field = (
   key: string,
   label: string,
-  type: MockField['type'] = 'text',
+  type: ModuleField['type'] = 'text',
   options?: readonly string[],
-): MockField => ({ key, label, type, options })
+): ModuleField => ({ key, label, type, options })
 
-export const workspaceModules: Record<string, MockModuleConfig> = {
+export const workspaceModules: Record<string, ModuleConfig> = {
   pos: {
     title: 'Point of sale',
     description: 'Ring up sales, take payments, and manage held transactions for this outlet.',
@@ -41,14 +44,12 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     fields: [
       field('receipt', 'Receipt number'),
       field('customer', 'Customer'),
-      field('items', 'Items and quantities', 'textarea'),
       field('total', 'Total amount', 'number'),
       field('payment', 'Payment method', 'select', ['Cash', 'Card', 'Bank transfer', 'Monnify']),
       field('status', 'Sale status', 'select', ['Completed', 'Held', 'Refunded']),
     ],
-    actions: ['Resume held sale', 'Process return / refund', 'Cash drawer reconciliation'],
-    rowActions: ['Process refund', 'Print receipt'],
-    records: [],
+    actions: [],
+    rowActions: ['Resume held sale', 'Process refund', 'Process return'],
   },
   orders: {
     title: 'Orders',
@@ -66,13 +67,11 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('order', 'Order number'),
       field('customer', 'Customer'),
       field('channel', 'Sales channel', 'select', ['In-store', 'Online store', 'Chowdeck']),
-      field('items', 'Order items', 'textarea'),
       field('total', 'Order total', 'number'),
       field('status', 'Order status', 'select', ['New', 'Processing', 'Ready for pickup', 'Fulfilled', 'Completed', 'Cancelled', 'Refunded', 'Returned']),
     ],
-    actions: ['Process return', 'Mark ready for pickup', 'Print receipt'],
-    rowActions: ['Update order status', 'Process return', 'Mark ready for pickup'],
-    records: [],
+    actions: [],
+    rowActions: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup', 'Download receipt'],
   },
   products: {
     title: 'Products',
@@ -81,7 +80,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     columns: [
       { key: 'name', label: 'Product' },
       { key: 'sku', label: 'SKU / barcode' },
-      { key: 'category', label: 'Category' },
+      { key: 'categoryId', label: 'Category ID' },
       { key: 'price', label: 'Price' },
       { key: 'stock', label: 'Stock' },
       { key: 'visibility', label: 'Online status' },
@@ -89,14 +88,13 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     fields: [
       field('name', 'Product name'),
       field('sku', 'SKU / barcode'),
-      field('category', 'Category'),
+      field('categoryId', 'Category ID'),
       field('price', 'Selling price', 'number'),
       field('stock', 'On-hand quantity', 'number'),
       field('visibility', 'Online visibility', 'select', ['Visible', 'Hidden', 'Featured', 'Prescription required']),
     ],
-    actions: ['Import products', 'Generate barcodes', 'Create product bundle'],
-    rowActions: ['Adjust availability', 'Generate barcode'],
-    records: [],
+    actions: [],
+    rowActions: ['Adjust availability'],
   },
   inventory: {
     title: 'Inventory',
@@ -118,9 +116,8 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('reorder', 'Reorder point', 'number'),
       field('condition', 'Stock condition', 'select', ['Available', 'Low stock', 'Damaged', 'Expired']),
     ],
-    actions: ['Receive stock', 'Transfer stock', 'Adjust inventory', 'Start stock count', 'Record damaged / expired goods'],
-    rowActions: ['Receive stock', 'Transfer stock', 'Adjust stock'],
-    records: [],
+    actions: [],
+    rowActions: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],
   },
   customers: {
     title: 'Customers',
@@ -142,9 +139,8 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('points', 'Loyalty points', 'number'),
       field('balance', 'Outstanding balance', 'number'),
     ],
-    actions: ['Create customer group', 'Record customer payment', 'Send customer statement'],
-    rowActions: ['Record payment', 'Send statement'],
-    records: [],
+    actions: [],
+    rowActions: ['Record customer payment', 'Download statement'],
   },
   suppliers: {
     title: 'Suppliers',
@@ -163,11 +159,9 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('email', 'Email address', 'email'),
       field('phone', 'Phone number'),
       field('balance', 'Balance due', 'number'),
-      field('lastSupply', 'Last supplied', 'date'),
     ],
-    actions: ['Record supplier payment', 'Create supplier statement', 'Add supplier contact'],
-    rowActions: ['Record supplier payment', 'View statement'],
-    records: [],
+    actions: [],
+    rowActions: ['Record supplier payment', 'Download statement'],
   },
   purchases: {
     title: 'Purchasing',
@@ -184,14 +178,11 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
     fields: [
       field('reference', 'Purchase order number'),
       field('supplier', 'Supplier'),
-      field('outlet', 'Receiving outlet'),
-      field('items', 'Items and quantities', 'textarea'),
       field('total', 'Order total', 'number'),
       field('status', 'Status', 'select', ['Draft', 'Awaiting approval', 'Ordered', 'Partially received', 'Received', 'Returned']),
     ],
-    actions: ['Create purchase request', 'Receive goods', 'Return purchase', 'Record supplier payment'],
-    rowActions: ['Receive goods', 'Return purchase', 'Approve purchase order'],
-    records: [],
+    actions: [],
+    rowActions: ['Approve purchase order', 'Receive remaining goods', 'Return received goods'],
   },
   finance: {
     title: 'Expenses & income',
@@ -206,16 +197,15 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       { key: 'amount', label: 'Amount' },
     ],
     fields: [
-      field('type', 'Transaction type', 'select', ['Income', 'Expense', 'Journal entry', 'Tax']),
-      field('reference', 'Reference'),
+      field('type', 'Transaction type', 'select', ['income', 'expense']),
+      field('reference', 'Category'),
       field('description', 'Description', 'textarea'),
       field('date', 'Transaction date', 'date'),
-      field('account', 'Ledger account'),
+      field('account', 'Payment method'),
       field('amount', 'Amount', 'number'),
     ],
-    actions: ['Add income', 'Add expense', 'Create journal entry', 'Reconcile bank statement', 'Prepare tax report'],
-    rowActions: ['Reconcile transaction', 'Attach receipt'],
-    records: [],
+    actions: [],
+    rowActions: [],
   },
   'cash-register': {
     title: 'Cash register',
@@ -230,16 +220,11 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       { key: 'status', label: 'Status' },
     ],
     fields: [
-      field('register', 'Register name'),
-      field('outlet', 'Outlet'),
       field('cashier', 'Assigned cashier'),
       field('opening', 'Opening cash', 'number'),
-      field('sales', 'Cash sales', 'number'),
-      field('status', 'Shift status', 'select', ['Open', 'Reconciled', 'Variance found']),
     ],
-    actions: ['Record cash in / out', 'Process refund', 'Close and reconcile shift'],
-    rowActions: ['Record cash movement', 'Close and reconcile shift'],
-    records: [],
+    actions: [],
+    rowActions: ['Close shift', 'Reconcile shift'],
   },
   'online-store': {
     title: 'Online store',
@@ -253,15 +238,12 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       { key: 'status', label: 'Status' },
     ],
     fields: [
-      field('name', 'Product name'),
       field('price', 'Online price', 'number'),
       field('visibility', 'Visible online', 'select', ['Yes', 'No']),
       field('purchasable', 'Purchasable online', 'select', ['Yes', 'No']),
-      field('status', 'Status', 'select', ['active', 'inactive']),
     ],
-    actions: ['Configure storefront', 'Add delivery zone', 'Manage online product visibility'],
-    rowActions: ['Update visibility', 'Unpublish product'],
-    records: [],
+    actions: ['Configure storefront', 'Add delivery zone'],
+    rowActions: ['Update visibility'],
   },
   marketplace: {
     title: 'Marketplace',
@@ -280,12 +262,9 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('outlet', 'Fulfilment outlet'),
       field('merchant', 'Merchant reference'),
       field('markup', 'Price markup %', 'number'),
-      field('sync', 'Connection status', 'select', ['Connected', 'Sync required', 'Paused']),
-      field('lastSync', 'Last sync', 'date'),
     ],
-    actions: ['Sync products and stock', 'Review marketplace orders', 'Mark ready for pickup'],
-    rowActions: ['Sync this outlet', 'Pause connection'],
-    records: [],
+    actions: [],
+    rowActions: ['Sync this outlet', 'Review marketplace orders', 'Disconnect marketplace'],
   },
   'missed-sales': {
     title: 'Missed sales',
@@ -303,18 +282,14 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('term', 'Search term'),
       field('missType', 'Miss type', 'select', ['Not stocked', 'Out of stock']),
       field('occurrences', 'Occurrence count', 'number'),
-      field('lastSearched', 'Last searched', 'date'),
-      field('match', 'Matched product or suggestion'),
-      field('outlet', 'Fulfilment outlet'),
     ],
-    actions: ['Match to existing product', 'Create catalogue suggestion', 'Add stock batch'],
-    rowActions: ['Match to product', 'Add stock batch'],
-    records: [],
+    actions: [],
+    rowActions: ['Match to order'],
   },
   reports: {
     title: 'Reports & analytics',
     description: 'Run sales, inventory, customer, supplier, purchase, and profit reports.',
-    createLabel: 'Run report',
+    createLabel: 'Save report snapshot',
     columns: [
       { key: 'name', label: 'Report' },
       { key: 'period', label: 'Period' },
@@ -326,12 +301,9 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('name', 'Report type', 'select', ['Sales summary', 'Product performance', 'Inventory valuation', 'Low stock', 'Customer activity', 'Supplier balances', 'Profit & loss', 'Tax report']),
       field('period', 'Reporting period', 'select', ['Today', 'This week', 'This month', 'Custom range']),
       field('metric', 'Metric or focus'),
-      field('updated', 'Report date', 'date'),
-      field('owner', 'Prepared by'),
     ],
-    actions: ['Export report', 'Schedule report', 'Compare periods'],
-    rowActions: ['Export this report', 'Schedule this report'],
-    records: [],
+    actions: ['Run report', 'Export report'],
+    rowActions: [],
   },
   team: {
     title: 'Team & access',
@@ -349,13 +321,10 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('name', 'Full name'),
       field('email', 'Email address', 'email'),
       field('role', 'Business role', 'select', ['Business owner', 'Branch manager', 'Cashier / POS operator', 'Inventory officer', 'Accountant', 'Procurement officer', 'Sales representative', 'Auditor']),
-      field('outlet', 'Assigned outlet'),
       field('status', 'Access status', 'select', ['Active', 'Invite pending', 'Suspended']),
-      field('lastActive', 'Last active', 'date'),
     ],
-    actions: ['Manage role permissions', 'Assign outlet', 'Review activity log'],
-    rowActions: ['Manage permissions', 'Assign outlet', 'Suspend / reactivate access'],
-    records: [],
+    actions: [],
+    rowActions: ['Suspend / reactivate access'],
   },
   settings: {
     title: 'Business settings',
@@ -375,8 +344,7 @@ export const workspaceModules: Record<string, MockModuleConfig> = {
       field('updated', 'Updated date', 'date'),
       field('owner', 'Updated by'),
     ],
-    actions: ['Edit business profile', 'Configure tax settings', 'Customize receipt', 'Manage branches / outlets'],
-    rowActions: ['Edit setting', 'Review change history'],
-    records: [],
+    actions: [],
+    rowActions: ['Edit setting'],
   },
 }

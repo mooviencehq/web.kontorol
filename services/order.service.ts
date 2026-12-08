@@ -22,9 +22,21 @@ export const orderService = {
     const res = await api.put(`/orders/${id}/status`, { status })
     return res.data.data as Order
   },
-  cancel: async (id: string) => {
-    const res = await api.post(`/orders/${id}/cancel`)
+  refund: async (id: string, payload?: { reason?: string }) => {
+    const res = await api.post(`/orders/${id}/refund`, payload)
     return res.data.data as Order
+  },
+  markReady: async (id: string, payload?: { notes?: string }) => {
+    const res = await api.post(`/orders/${id}/mark-ready`, payload)
+    return res.data.data as Order
+  },
+  cancel: async (id: string, payload?: { reason?: string }) => {
+    const res = await api.post(`/orders/${id}/cancel`, payload)
+    return res.data.data as Order
+  },
+  printReceipt: async (id: string) => {
+    const res = await api.post(`/orders/${id}/print-receipt`)
+    return res.data.data
   },
   remove: async (id: string) => {
     await api.delete(`/orders/${id}`)

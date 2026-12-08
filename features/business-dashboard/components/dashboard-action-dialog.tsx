@@ -1,12 +1,13 @@
 'use client'
 
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowRight, Check, Command, Search, X } from 'lucide-react'
 import { businessRoleLabels, type BusinessRole } from '../roles'
 import { useAuthStore } from '@/store/auth.store'
 
 export type DashboardOrder = {
   id: string
+  backendId?: string
   customer: string
   initials: string
   product: string
@@ -26,8 +27,8 @@ type DashboardActionDialogProps = {
   branch: string
   dialog: string | null
   onClose: () => void
-  onCreateSale: (sale: { customer: string; product: string; amount: string }) => void
-  onCreatePurchaseOrder: (purchase: { supplier: string; item: string; quantity: string }) => void
+  onCreateSale?: (sale: { customer: string; product: string; amount: string }) => void
+  onCreatePurchaseOrder?: (purchase: { supplier: string; item: string; quantity: string }) => void
   onCancelOrder: (orderId: string) => void
   onNavigate: (section: string) => void
   onReceipt: (orderId: string) => void
@@ -42,8 +43,6 @@ export function DashboardActionDialog({
   branch,
   dialog,
   onClose,
-  onCreateSale,
-  onCreatePurchaseOrder,
   onCancelOrder,
   onNavigate,
   onReceipt,
@@ -56,12 +55,6 @@ export function DashboardActionDialog({
   const [query, setQuery] = useState('')
   const authUser = useAuthStore((s) => s.user)
   const displayName = authUser ? [authUser.firstName, authUser.lastName].filter(Boolean).join(' ') || authUser.email || 'Account' : 'Account'
-  const [customer, setCustomer] = useState('')
-  const [product, setProduct] = useState('')
-  const [amount, setAmount] = useState('')
-  const [supplier, setSupplier] = useState('')
-  const [purchaseItem, setPurchaseItem] = useState('')
-  const [quantity, setQuantity] = useState('')
   const [period, setPeriod] = useState('This week')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
@@ -78,22 +71,12 @@ export function DashboardActionDialog({
 
   const cancelOrderId = dialog.match(/^Cancel (.+)\?$/)?.[1]
   const viewedOrderId = dialog.match(/^Order (.+)$/)?.[1]
-  const viewedOrder = orders.find((order) => order.id === viewedOrderId)
+  const viewedOrder = orders.find((order) => order.id === viewedOrderId || order.backendId === viewedOrderId)
   const isSaleForm = dialog === 'New sale' || dialog === 'Create order'
   const isPurchaseForm = dialog === 'Create purchase order'
   const isSearch = dialog === 'Search'
   const isProfile = dialog === 'Your profile' || dialog === 'Account settings'
   const title = viewedOrder ? `Order ${viewedOrder.id}` : dialog
-
-  function submitSale(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    onCreateSale({ customer: customer.trim(), product: product.trim(), amount })
-  }
-
-  function submitPurchase(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    onCreatePurchaseOrder({ supplier: supplier.trim(), item: purchaseItem.trim(), quantity })
-  }
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
@@ -133,7 +116,7 @@ export function DashboardActionDialog({
           </>
         ) : viewedOrder ? (
           <>
-            <p>Review this order in the local demo workspace.</p>
+            <p>Review the order recorded in your business workspace.</p>
             <dl className="profile-details">
               <div><dt>Customer</dt><dd>{viewedOrder.customer}</dd></div>
               <div><dt>Items</dt><dd>{viewedOrder.product}</dd></div>
@@ -142,14 +125,13 @@ export function DashboardActionDialog({
               <div><dt>Placed</dt><dd>{viewedOrder.date}</dd></div>
             </dl>
             <div className="dialog-actions">
-              <button className="outline-button" onClick={() => onReceipt(viewedOrder.id)}>Prepare receipt</button>
+              <button className="outline-button" onClick={() => onReceipt(viewedOrder.backendId || viewedOrder.id)}>Prepare receipt</button>
               <button className="primary-button" onClick={onClose}>Done</button>
             </div>
           </>
         ) : cancelOrderId ? (
           <>
-            <p>Cancel order {cancelOrderId}? This updates only the local demo order list.</p>
-            <div className="dialog-note"><span className="online-dot"/> This action can be undone by changing the order status in the demo.</div>
+            <p>Cancel order {cancelOrderId}? This will update the saved order.</p>
             <div className="dialog-actions">
               <button className="outline-button" onClick={onClose}>Keep order</button>
               <button className="primary-button destructive-button" onClick={() => onCancelOrder(cancelOrderId)}>Cancel order <ArrowRight size={14}/></button>
@@ -157,23 +139,13 @@ export function DashboardActionDialog({
           </>
         ) : isSaleForm ? (
           <>
-            <p>Record a sale in this local demo. No payment will be processed.</p>
-            <form className="dialog-form" onSubmit={submitSale}>
-              <label>Customer name<input required value={customer} onChange={(event) => setCustomer(event.target.value)} placeholder="Customer name"/></label>
-              <label>Items or description<input required value={product} onChange={(event) => setProduct(event.target.value)} placeholder="e.g. Pantry staples · 2 items"/></label>
-              <label>Amount (₦)<input required type="number" min="1" step="1" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0"/></label>
-              <div className="dialog-actions"><button type="button" className="outline-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button">Save sale <ArrowRight size={14}/></button></div>
-            </form>
+            <p>Open the point of sale to select products, calculate totals, and record a real transaction.</p>
+            <div className="dialog-actions"><button type="button" className="outline-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" onClick={() => onNavigate('pos')}>Open checkout <ArrowRight size={14}/></button></div>
           </>
         ) : isPurchaseForm ? (
           <>
-            <p>Draft a purchase order for your selected branch. This stays in local demo state.</p>
-            <form className="dialog-form" onSubmit={submitPurchase}>
-              <label>Supplier<input required value={supplier} onChange={(event) => setSupplier(event.target.value)} placeholder="Supplier name"/></label>
-              <label>Item<input required value={purchaseItem} onChange={(event) => setPurchaseItem(event.target.value)} placeholder="Item to reorder"/></label>
-              <label>Quantity<input required type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} placeholder="0"/></label>
-              <div className="dialog-actions"><button type="button" className="outline-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button">Create draft <ArrowRight size={14}/></button></div>
-            </form>
+            <p>Open purchasing to choose a supplier and create a saved purchase order.</p>
+            <div className="dialog-actions"><button type="button" className="outline-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" onClick={() => onNavigate('purchases')}>Open purchasing <ArrowRight size={14}/></button></div>
           </>
         ) : dialog === 'Date range' ? (
           <>

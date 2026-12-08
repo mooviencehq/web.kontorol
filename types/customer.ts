@@ -7,6 +7,9 @@ export interface Customer {
   email?: string
   phone?: string
   address?: string
+  group?: string
+  loyaltyPoints?: number
+  balance?: number
   totalPurchases?: number
   outstandingBalance?: number
   createdAt?: string

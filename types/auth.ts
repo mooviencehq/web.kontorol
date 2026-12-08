@@ -10,6 +10,7 @@ export interface AuthUser {
   tenantId?: string
   tenantSlug?: string
   businessName?: string
+  onboardingCompleted?: boolean
   branchId?: string
   mfaEnabled?: boolean
   mustChangePassword?: boolean

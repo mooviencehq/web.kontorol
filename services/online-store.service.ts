@@ -25,6 +25,10 @@ export const onlineStoreService = {
     const res = await api.post(`/online-store/public/${tenantSlug}/orders`, payload)
     return res.data.data
   },
+  verifyPublicOrderPayment: async (tenantSlug: string, orderId: string) => {
+    const res = await api.post(`/online-store/public/${tenantSlug}/orders/${orderId}/verify-payment`)
+    return res.data.data
+  },
 }
 
 export default onlineStoreService
