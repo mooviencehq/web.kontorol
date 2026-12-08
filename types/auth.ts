@@ -10,7 +10,9 @@ export interface AuthUser {
   tenantId?: string
   tenantSlug?: string
   businessName?: string
+  branchId?: string
   mfaEnabled?: boolean
+  mustChangePassword?: boolean
 }
 
 export interface LoginCredentials {
@@ -42,6 +44,7 @@ export interface LoginResponse {
   requiresOtp?: boolean
   email?: string
   requiresMfa?: boolean
+  mfaToken?: string
 }
 
 export interface RegisterResponse {
@@ -53,6 +56,31 @@ export interface RegisterResponse {
 
 export interface MfaChallengeResponse {
   requiresMfa: true
+  mfaToken: string
+  expiresIn?: number
+  email?: string
+}
+
+export interface MfaEnrollment {
+  enabled: boolean
+  requiresVerification?: boolean
+  secret?: string
+  qrCodeUri?: string
+  recoveryCodes?: string[]
+}
+
+export interface AuthSession {
+  id: string
+  browser: string
+  os: string
+  deviceType: 'desktop' | 'mobile' | 'tablet'
+  label: string
+  ipAddress: string | null
+  userAgent: string | null
+  createdAt: string
+  expiresAt: string
+  expired: boolean
+  current: boolean
 }
 
 export type AuthResponse =

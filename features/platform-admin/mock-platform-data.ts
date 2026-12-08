@@ -124,7 +124,7 @@ export const platformAdminModules: Record<string, MockModuleConfig> = {
       field('environment', 'Environment', 'select', ['All environments', 'Production', 'Staging']),
       field('status', 'Status', 'select', ['Enabled', 'Disabled', 'Needs review']),
     ],
-    actions: ['Update security policy', 'Configure notification defaults', 'Manage plan limits', 'Configure integrations'],
+    actions: ['Add configuration', 'Configure integrations', 'Manage active adapters', 'Review audit log'],
     rowActions: ['Edit setting', 'Enable / disable', 'Review setting history'],
     records: [],
   },

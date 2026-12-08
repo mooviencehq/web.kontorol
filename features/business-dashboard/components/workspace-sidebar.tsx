@@ -1,6 +1,6 @@
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
-import { ArrowRight, Boxes, ChevronDown, CircleHelp, Ellipsis } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Boxes, ChevronDown, CircleHelp, Ellipsis, ShieldCheck } from 'lucide-react'
 import {
   businessRoleLabels,
   getWorkspaceBranches,
@@ -8,6 +8,7 @@ import {
   type BusinessRole,
 } from '../roles'
 import { useAuthStore } from '@/store/auth.store'
+import { tenantService } from '@/services/tenant.service'
 
 type WorkspaceSidebarProps = {
   basePath: string
@@ -36,7 +37,23 @@ export function WorkspaceSidebar({
   const authUser = useAuthStore((s) => s.user)
   const displayName = authUser ? [authUser.firstName, authUser.lastName].filter(Boolean).join(' ') || authUser.email || 'Account' : 'Account'
   const contextQuery = `?role=${role}&branch=${encodeURIComponent(selectedBranch)}`
-  const branches = getWorkspaceBranches(tenantSlug)
+  const [apiBranches, setApiBranches] = useState<string[]>([])
+  const fallbackBranches = getWorkspaceBranches(tenantSlug)
+  const branches = apiBranches.length > 0 ? apiBranches : fallbackBranches
+
+  useEffect(() => {
+    const tenantId = authUser?.tenantId
+    if (!tenantId) return
+    let cancelled = false
+    tenantService
+      .branches(tenantId)
+      .then((items) => {
+        if (cancelled) return
+        setApiBranches(items.map((branch) => branch?.name).filter(Boolean) as string[])
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [authUser?.tenantId])
   const workspaceMenuRef = useRef<HTMLDetailsElement>(null)
   const branchMenuRef = useRef<HTMLDetailsElement>(null)
   const closeMenus = () => {
@@ -86,7 +103,7 @@ export function WorkspaceSidebar({
           </div>
         </details>
         <details className="branch-menu" ref={branchMenuRef}>
-          <summary className="branch-select"><span className="online-dot" /> {selectedBranch} <ChevronDown size={14} /></summary>
+          <summary className="branch-select"><span className="online-dot" /> {selectedBranch || 'All outlets'} <ChevronDown size={14} /></summary>
           <div className="branch-menu-items" aria-label="Switch branch">
             {branches.map((branch) => (
               <Link
@@ -109,7 +126,7 @@ export function WorkspaceSidebar({
                 const Icon = item.icon
                 return (
                   <Link
-                    href={`${basePath}/${item.section}${contextQuery}`}
+                    href={item.href ?? `${basePath}/${item.section}${contextQuery}`}
                     key={item.section}
                     className={`dash-nav-item ${section === item.section ? 'active' : ''}`}
                     onClick={closeMenus}
@@ -130,6 +147,9 @@ export function WorkspaceSidebar({
             <p>We&apos;re here to help you get moving.</p>
             <a href="mailto:hello@kontorol.com">Visit help center <ArrowRight size={12} /></a>
           </div>
+          <Link href="/auth/security" className="sidebar-security-link">
+            <ShieldCheck size={14} /> Security &amp; sessions
+          </Link>
           <div className="sidebar-profile">
             <div className="user-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</div>
             <div><b>{displayName}</b><small>{businessRoleLabels[role]}</small></div>

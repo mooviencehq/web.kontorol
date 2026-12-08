@@ -11,7 +11,7 @@ All accounts use the same demo one-time password: `123456`.
 | `owner@freshmart.com` | `FreshMart123!` | Business owner (`business_owner`) | `/workspace/freshmart/dashboard?role=business_owner` |
 | `cashier@freshmart.com` | `FreshMart123!` | Cashier (`cashier`) | `/workspace/freshmart/dashboard?role=cashier` |
 | `manager@cornershop.com` | `CornerShop123!` | Branch manager (`branch_manager`) | `/workspace/corner-shop/dashboard?role=branch_manager` |
-| `admin@kontorol.com` | `KontorolAdmin123!` | Platform administrator (`platform_admin`) | `/platform-admin` |
+| `admin@kontorol.com` | `Admin123!` | Platform administrator (`platform_admin`) | `/platform-admin` |
 
 The demo credentials and OTP are defined in `features/auth/mock-users.ts`.
 

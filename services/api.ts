@@ -15,11 +15,9 @@ export const api = axios.create({
   timeout: 30000,
 })
 
-// Request interceptor: attach bearer token
+// Request interceptor: attach bearer token (memory only; never persisted)
 api.interceptors.request.use((config) => {
-  const token =
-    useAuthStore.getState().accessToken ||
-    (typeof window !== 'undefined' ? localStorage.getItem('kontorol_access_token') : null)
+  const token = useAuthStore.getState().accessToken
   if (token && !config.headers?.Authorization) {
     config.headers = config.headers || {}
     config.headers.Authorization = `Bearer ${token}`
@@ -88,9 +86,6 @@ api.interceptors.response.use(
         processQueue(null)
         useAuthStore.getState().setUser(null)
         useAuthStore.getState().setAccessToken(null)
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('kontorol_access_token')
-        }
         return Promise.reject(refreshError)
       } finally {
         isRefreshing = false
@@ -105,11 +100,16 @@ api.interceptors.response.use(
       requestId: data?.meta?.requestId,
     })
 
+    // Session bootstrap endpoints fail routinely when logged out; stay quiet.
+    const silent = /\/auth\/(refresh|me)$/.test(originalRequest?.url || '')
+
     // Toast (avoid duplicate noise for 401 handled above)
-    try {
-      useToastStore.getState().push(apiError.message, 'error')
-    } catch {
-      // ignore during SSR
+    if (!silent) {
+      try {
+        useToastStore.getState().push(apiError.message, 'error')
+      } catch {
+        // ignore during SSR
+      }
     }
 
     return Promise.reject(apiError)

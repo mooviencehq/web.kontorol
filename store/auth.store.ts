@@ -1,6 +1,5 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import type { AuthUser, LoginCredentials, RegisterPayload } from '@/types'
+import type { AuthUser, LoginCredentials, LoginResponse, RegisterPayload } from '@/types'
 import { authService } from '@/services/auth.service'
 import { useToastStore } from './toast.store'
 import { handleSuccess } from '@/lib/error-handler'
@@ -10,8 +9,14 @@ interface AuthState {
   accessToken: string | null
   isAuthenticated: boolean
   isLoading: boolean
+  /** True while the silent-refresh bootstrap is in flight. */
+  initializing: boolean
+  /** True once the silent-refresh bootstrap has finished (success or not). */
+  initialized: boolean
   error: string | null
+  initialize: () => Promise<void>
   login: (credentials: LoginCredentials) => Promise<AuthUser | null>
+  completeMfa: (mfaToken: string, code: string) => Promise<AuthUser | null>
   register: (payload: RegisterPayload) => Promise<{ userId: string; email: string; requiresEmailVerification: boolean; tenantId?: string }>
   logout: () => Promise<void>
   setAccessToken: (token: string | null) => void
@@ -19,86 +24,135 @@ interface AuthState {
   clearError: () => void
 }
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
-      user: null,
-      accessToken: null,
-      isAuthenticated: false,
-      isLoading: false,
-      error: null,
+/**
+ * The access token is deliberately kept in memory only. The refresh token lives
+ * in an httpOnly cookie, and a page reload restores the session through
+ * `initialize()` — so an XSS bug cannot read a long-lived credential.
+ */
+export const useAuthStore = create<AuthState>()((set, get) => ({
+  user: null,
+  accessToken: null,
+  isAuthenticated: false,
+  isLoading: false,
+  initializing: false,
+  initialized: false,
+  error: null,
 
-      login: async (credentials) => {
-        set({ isLoading: true, error: null })
-        try {
-          const data = await authService.login(credentials)
-          if (data.requiresOtp) {
-            set({ isLoading: false })
-            const err: any = new Error('Verification code required')
-            err.requiresOtp = true
-            err.email = data.email || credentials.email
-            throw err
-          }
-          set({
-            user: data.user ?? null,
-            accessToken: data.accessToken ?? null,
-            isAuthenticated: true,
-            isLoading: false,
-          })
-          if (typeof window !== 'undefined' && data.accessToken) {
-            localStorage.setItem('kontorol_access_token', data.accessToken)
-          }
-          handleSuccess('Welcome back!')
-          return data.user ?? null
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Login failed'
-          set({ isLoading: false, error: message })
-          throw error
-        }
-      },
+  initialize: async () => {
+    // Guard against double-invocation (Strict Mode, layout + page effects):
+    // two concurrent refreshes would rotate the token twice and sign out.
+    if (get().initialized || get().initializing) return
 
-      register: async (payload) => {
-        set({ isLoading: true, error: null })
-        try {
-          const data = await authService.register(payload)
-          set({ isLoading: false })
-          handleSuccess('Account created. Please verify your email.')
-          return data
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Registration failed'
-          set({ isLoading: false, error: message })
-          throw error
-        }
-      },
+    // Already authenticated in this tab (client-side navigation).
+    if (get().accessToken) {
+      set({ initialized: true })
+      return
+    }
 
-      logout: async () => {
-        try {
-          await authService.logout()
-        } catch {
-          // ignore
-        }
-        set({ user: null, accessToken: null, isAuthenticated: false, error: null })
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('kontorol_access_token')
-        }
-        useToastStore.getState().push('Logged out', 'info')
-      },
+    set({ initializing: true })
+    try {
+      const { accessToken } = await authService.refresh()
+      const user = await authService.me()
+      set({ accessToken, user, isAuthenticated: true })
+    } catch {
+      set({ accessToken: null, user: null, isAuthenticated: false })
+    } finally {
+      set({ initializing: false, initialized: true })
+    }
+  },
 
-      setAccessToken: (token) => {
-        set({ accessToken: token, isAuthenticated: Boolean(token) })
-        if (typeof window !== 'undefined') {
-          if (token) localStorage.setItem('kontorol_access_token', token)
-          else localStorage.removeItem('kontorol_access_token')
-        }
-      },
+  login: async (credentials) => {
+    set({ isLoading: true, error: null })
+    try {
+      const data = await authService.login(credentials)
+      return await applyLoginResult(data, credentials.email, set)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Login failed'
+      set({ isLoading: false, error: message })
+      throw error
+    }
+  },
 
-      setUser: (user) => set({ user, isAuthenticated: Boolean(user) }),
+  completeMfa: async (mfaToken, code) => {
+    set({ isLoading: true, error: null })
+    try {
+      const data = await authService.verifyMfa(mfaToken, code)
+      return await applyLoginResult(data, undefined, set)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Verification failed'
+      set({ isLoading: false, error: message })
+      throw error
+    }
+  },
 
-      clearError: () => set({ error: null }),
-    }),
-    {
-      name: 'kontorol-auth',
-      partialize: (state) => ({ user: state.user, accessToken: state.accessToken, isAuthenticated: state.isAuthenticated }),
-    },
-  ),
-)
+  register: async (payload) => {
+    set({ isLoading: true, error: null })
+    try {
+      const data = await authService.register(payload)
+      set({ isLoading: false })
+      handleSuccess('Account created. Please verify your email.')
+      return data
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Registration failed'
+      set({ isLoading: false, error: message })
+      throw error
+    }
+  },
+
+  logout: async () => {
+    try {
+      await authService.logout()
+    } catch {
+      // The local session is cleared regardless of the network result.
+    }
+    set({ user: null, accessToken: null, isAuthenticated: false, error: null, initializing: false, initialized: true })
+    useToastStore.getState().push('Logged out', 'info')
+  },
+
+  setAccessToken: (token) => {
+    set({ accessToken: token, isAuthenticated: Boolean(token) })
+  },
+
+  setUser: (user) => set({ user, isAuthenticated: Boolean(user) }),
+
+  clearError: () => set({ error: null }),
+}))
+
+async function applyLoginResult(
+  data: LoginResponse,
+  fallbackEmail: string | undefined,
+  set: (partial: Partial<AuthState>) => void,
+): Promise<AuthUser | null> {
+  if (data.requiresOtp) {
+    set({ isLoading: false })
+    const err: any = new Error('Verification code required')
+    err.requiresOtp = true
+    err.email = data.email || fallbackEmail
+    throw err
+  }
+
+  if (data.requiresMfa) {
+    set({ isLoading: false })
+    const err: any = new Error('Authenticator code required')
+    err.requiresMfa = true
+    err.mfaToken = data.mfaToken
+    err.email = data.email || fallbackEmail
+    throw err
+  }
+
+  if (!data.accessToken || !data.user) {
+    set({ isLoading: false })
+    throw new Error('Login failed')
+  }
+
+  set({
+    user: data.user,
+    accessToken: data.accessToken,
+    isAuthenticated: true,
+    isLoading: false,
+    initializing: false,
+    initialized: true,
+  })
+  handleSuccess('Welcome back!')
+  return data.user
+}

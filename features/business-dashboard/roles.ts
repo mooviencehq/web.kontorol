@@ -51,6 +51,8 @@ export type WorkspaceNavigationItem = {
   icon: LucideIcon
   roles: readonly BusinessRole[]
   count?: string
+  /** Optional absolute link for sections that live outside the workspace shell. */
+  href?: string
 }
 
 export type WorkspaceNavigationGroup = {
@@ -105,7 +107,7 @@ export const workspaceNavigation: readonly WorkspaceNavigationGroup[] = [
   {
     label: 'BUSINESS',
     items: [
-      { label: 'Settings', section: 'settings', icon: Settings, roles: ['business_owner'] },
+      { label: 'Business settings', section: 'settings', icon: Settings, roles: ['business_owner'], href: '/settings/business' },
     ],
   },
 ]

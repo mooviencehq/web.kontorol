@@ -25,6 +25,23 @@ function asArray(result: any): any[] {
   return []
 }
 
+const TEAM_ROLE_BY_LABEL: Record<string, string> = {
+  'Business owner': 'business_owner',
+  'Branch manager': 'branch_manager',
+  'Cashier / POS operator': 'cashier',
+  'Inventory officer': 'inventory_officer',
+  'Accountant': 'accountant',
+  'Procurement officer': 'procurement_officer',
+  'Sales representative': 'sales_representative',
+  'Auditor': 'auditor',
+}
+
+function mapTeamRole(value: string): string {
+  if (!value) return 'cashier'
+  if (TEAM_ROLE_BY_LABEL[value]) return TEAM_ROLE_BY_LABEL[value]
+  return value.trim().toLowerCase().replace(/[\s/-]+/g, '_')
+}
+
 function money(value: any): string {
   const n = Number(value)
   if (Number.isNaN(n)) return String(value ?? '')
@@ -189,6 +206,18 @@ const adapters: Record<string, () => Promise<Row[]>> = {
       lastActive: r.lastActive || r.updatedAt || '—',
     }))
   },
+  users: async () => {
+    const rows = asArray(await platformAdminService.users())
+    return rows.map((r: any, i: number) => ({
+      _backendId: r.id || r._id || '',
+      name: [r.firstName, r.lastName].filter(Boolean).join(' ') || r.name || `User ${i + 1}`,
+      email: r.email || '',
+      role: Array.isArray(r.roles) ? r.roles.join(', ') : (r.role || ''),
+      business: r.tenant?.name || r.business || '',
+      status: r.suspended ? 'Suspended' : (r.emailVerified ? 'Active' : 'Invite pending'),
+      lastActive: r.lastLoginAt || r.updatedAt || '',
+    }))
+  },
   tenants: async () => {
     const rows = asArray(await platformAdminService.tenants())
     return rows.map((r: any, i: number) => ({
@@ -198,6 +227,17 @@ const adapters: Record<string, () => Promise<Row[]>> = {
       plan: r.plan || 'Starter',
       status: r.status || 'Active',
       branches: String(r.branches ?? r.branchCount ?? 0),
+    }))
+  },
+  subscriptions: async () => {
+    const rows = asArray(await platformAdminService.tenants())
+    return rows.map((r: any, i: number) => ({
+      business: r.business || r.name || r.tenantName || `Business ${i + 1}`,
+      plan: r.plan || 'Starter',
+      billing: 'Monthly',
+      renewal: r.trialEndsAt || r.updatedAt || '',
+      amount: '',
+      status: r.status || (r.active === false ? 'Suspended' : 'Active'),
     }))
   },
   support: async () => {
@@ -211,6 +251,40 @@ const adapters: Record<string, () => Promise<Row[]>> = {
       status: r.status || 'Open',
     }))
   },
+  analytics: async () => {
+    try {
+      const data = await platformAdminService.analytics()
+      const rows = Array.isArray(data?.reports) ? data.reports : []
+      return rows.map((r: any, i: number) => ({
+        _backendId: r.id || '',
+        report: r.report || r.name || `Report ${i + 1}`,
+        period: r.period || 'All time',
+        metric: r.metric || '',
+        change: r.change || '',
+        generated: r.generated || r.generatedAt || '',
+        owner: r.owner || 'Platform',
+      }))
+    } catch {
+      return []
+    }
+  },
+  settings: async () => {
+    try {
+      const result = await platformAdminService.configs()
+      const rows = asArray(result)
+      return rows.map((r: any) => ({
+        _backendId: r.id || r._id || '',
+        setting: r.key || r.setting || '',
+        category: r.category || 'Platform',
+        value: r.isSecret ? '••••••' : (r.value ?? ''),
+        environment: r.isActive === false ? 'Disabled' : 'All environments',
+        status: r.isActive === false ? 'Disabled' : 'Enabled',
+      }))
+    } catch {
+      return []
+    }
+  },
+
 }
 
 export async function fetchModuleRows(section: string): Promise<Row[] | null> {
@@ -278,12 +352,46 @@ export function getModuleCrud(section: string): ModuleCrud | null {
     case 'team':
       return {
         create: async (v) => teamService.create({
-          name: v.name, email: v.email, role: v.role,
+          name: v.name, email: v.email, role: mapTeamRole(v.role),
         }),
         update: async (id, v) => teamService.update(id, {
-          name: v.name, email: v.email, role: v.role,
+          name: v.name, email: v.email, role: mapTeamRole(v.role),
         }),
         remove: async (id) => { await teamService.remove(id) },
+      }
+    case 'settings':
+      return {
+        create: async (v) => platformAdminService.createConfig({
+          key: v.setting, category: v.category, value: v.value,
+          isActive: v.status !== 'Disabled',
+        }),
+        update: async (id, v) => platformAdminService.updateConfig(id, {
+          key: v.setting, category: v.category, value: v.value,
+          isActive: v.status !== 'Disabled',
+        }),
+        remove: async (id) => { await platformAdminService.deleteConfig(id) },
+      }
+    case 'settings':
+      return {
+        create: async (v) => platformAdminService.createConfig({
+          key: v.setting, category: v.category, value: v.value,
+          isActive: v.status !== 'Disabled',
+        }),
+        update: async (id, v) => platformAdminService.updateConfig(id, {
+          key: v.setting, category: v.category, value: v.value,
+          isActive: v.status !== 'Disabled',
+        }),
+        remove: async (id) => { await platformAdminService.deleteConfig(id) },
+      }
+    case 'support':
+      return {
+        create: async (v) => platformAdminService.createSupportTicket({
+          subject: v.subject, description: v.subject, priority: v.priority, status: v.status,
+        }),
+        update: async (id, v) => platformAdminService.updateSupportTicket(id, {
+          subject: v.subject, priority: v.priority, status: v.status,
+        }),
+        remove: async (id) => { await platformAdminService.remove(id) },
       }
     default:
       return null

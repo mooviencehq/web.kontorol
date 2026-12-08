@@ -6,20 +6,27 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, CircleAlert, Sparkles, X } from 'lucide-react'
 import { useAuthStore } from '@/store/auth.store'
 import { authService } from '@/services/auth.service'
+import { workspaceHome } from '../redirect'
+
+type Step = 'credentials' | 'otp' | 'mfa'
 
 export default function LoginPage() {
   const router = useRouter()
   const login = useAuthStore((s) => s.login)
+  const completeMfa = useAuthStore((s) => s.completeMfa)
   const setUser = useAuthStore((s) => s.setUser)
   const setAccessToken = useAuthStore((s) => s.setAccessToken)
   const isLoading = useAuthStore((s) => s.isLoading)
 
-  const [step, setStep] = useState<'credentials' | 'otp'>('credentials')
+  const [step, setStep] = useState<Step>('credentials')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [mfaToken, setMfaToken] = useState<string | null>(null)
   const [pendingEmail, setPendingEmail] = useState<string | null>(null)
   const [toast, setToast] = useState('')
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     if (!toast) return
@@ -27,20 +34,43 @@ export default function LoginPage() {
     return () => window.clearTimeout(timeout)
   }, [toast])
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('reset')) setNotice('Password updated. Sign in with your new password.')
+    else if (params.get('verified')) setNotice('Email verified. You can sign in now.')
+  }, [])
+
   function showToast(message: string) {
     setToast(message)
   }
 
+  function resetToCredentials() {
+    setStep('credentials')
+    setPendingEmail(null)
+    setMfaToken(null)
+    setOtp('')
+    setMfaCode('')
+    setToast('')
+  }
+
   async function handleCredentialsSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setNotice('')
     try {
       const user = await login({ email: email.trim().toLowerCase(), password })
-      if (user) redirectByUser(user)
+      if (user) router.push(workspaceHome(user))
     } catch (error: any) {
       if (error?.requiresOtp) {
         setPendingEmail(error.email || email.trim().toLowerCase())
         setToast('')
         setStep('otp')
+        return
+      }
+      if (error?.requiresMfa) {
+        setMfaToken(error.mfaToken || null)
+        setPendingEmail(error.email || email.trim().toLowerCase())
+        setStep('mfa')
         return
       }
       showToast(error?.message || 'Email or password is incorrect.')
@@ -52,30 +82,30 @@ export default function LoginPage() {
     if (!pendingEmail) return
     try {
       const data = await authService.verifyLoginOtp(pendingEmail, otp)
+      if (data.requiresMfa && data.mfaToken) {
+        setMfaToken(data.mfaToken)
+        setStep('mfa')
+        return
+      }
       if (data.accessToken) {
         setAccessToken(data.accessToken)
         if (data.user) setUser(data.user)
+        router.push(workspaceHome(data.user))
       }
-      if (data.user) redirectByUser(data.user)
     } catch (error: any) {
       showToast(error?.message || 'That verification code is incorrect. Please try again.')
     }
   }
 
-  function redirectByUser(user: { roles: string[]; tenantSlug?: string } | null) {
-    if (!user) return
-    const roles = user.roles || []
-    if (roles.includes('platform_admin') || roles.includes('support_agent') || roles.includes('billing_admin')) {
-      router.push('/platform-admin')
-      return
+  async function handleMfaSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!mfaToken) return
+    try {
+      const user = await completeMfa(mfaToken, mfaCode.trim())
+      if (user) router.push(workspaceHome(user))
+    } catch (error: any) {
+      showToast(error?.message || 'That authentication code is incorrect. Please try again.')
     }
-    const slug = user.tenantSlug
-    const role = roles[0] || 'business_owner'
-    if (!slug) {
-      router.push('/')
-      return
-    }
-    router.push(`/workspace/${encodeURIComponent(slug)}/dashboard?role=${encodeURIComponent(role)}`)
   }
 
   return (
@@ -103,6 +133,7 @@ export default function LoginPage() {
               <span className="eyebrow">WELCOME BACK</span>
               <h1>Good to see you<br />again.</h1>
               <p className="auth-intro">Sign in to your Kontorol workspace.</p>
+              {notice ? <p className="auth-form-notice">{notice}</p> : null}
               <form className="login-form" onSubmit={handleCredentialsSubmit}>
                 <label htmlFor="email">Email</label>
                 <input
@@ -115,7 +146,10 @@ export default function LoginPage() {
                   onChange={(event) => setEmail(event.target.value)}
                   required
                 />
-                <label htmlFor="password">Password</label>
+                <div className="field-row">
+                  <label htmlFor="password">Password</label>
+                  <Link href="/auth/forgot-password" className="field-link">Forgot password?</Link>
+                </div>
                 <input
                   id="password"
                   name="password"
@@ -132,7 +166,7 @@ export default function LoginPage() {
               </form>
               <p className="auth-signup">New to Kontorol? <Link href="/auth/signup">Create your account</Link></p>
             </>
-          ) : (
+          ) : step === 'otp' ? (
             <>
               <span className="eyebrow">VERIFY YOUR IDENTITY</span>
               <h1>One more<br />step.</h1>
@@ -156,17 +190,37 @@ export default function LoginPage() {
                   {isLoading ? 'Verifying...' : 'Verify and sign in'} <ArrowRight size={16} />
                 </button>
               </form>
-              <button
-                className="auth-secondary-action"
-                type="button"
-                onClick={() => {
-                  setStep('credentials')
-                  setPendingEmail(null)
-                  setOtp('')
-                  setToast('')
-                }}
-              >
+              <button className="auth-secondary-action" type="button" onClick={resetToCredentials}>
                 <ArrowLeft size={14} /> Use a different email
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="eyebrow">TWO-FACTOR AUTHENTICATION</span>
+              <h1>Prove it&apos;s<br />you.</h1>
+              <p className="auth-intro">
+                Enter the 6-digit code from your authenticator app, or one of your recovery codes.
+              </p>
+              <form className="login-form" onSubmit={handleMfaSubmit}>
+                <label htmlFor="mfaCode">Authentication code</label>
+                <input
+                  id="mfaCode"
+                  name="mfaCode"
+                  type="text"
+                  inputMode="text"
+                  autoComplete="one-time-code"
+                  maxLength={12}
+                  placeholder="Enter your code"
+                  value={mfaCode}
+                  onChange={(event) => setMfaCode(event.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 12))}
+                  required
+                />
+                <button className="button-primary auth-submit" type="submit" disabled={isLoading}>
+                  {isLoading ? 'Verifying...' : 'Verify and sign in'} <ArrowRight size={16} />
+                </button>
+              </form>
+              <button className="auth-secondary-action" type="button" onClick={resetToCredentials}>
+                <ArrowLeft size={14} /> Start over
               </button>
             </>
           )}
@@ -182,4 +236,4 @@ export default function LoginPage() {
       )}
     </main>
   )
-}
+}

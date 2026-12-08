@@ -1,5 +1,5 @@
 import api from './api'
-import type { Tenant } from '@/types'
+import type { Branch, Tenant } from '@/types'
 
 export const tenantService = {
   list: async () => {
@@ -22,10 +22,24 @@ export const tenantService = {
     const res = await api.put(`/tenants/${id}`, payload)
     return res.data.data as Tenant
   },
-  branches: async (id: string) => {
-    const res = await api.get(`/tenants/${id}/branches`)
-    return res.data.data
+
+  branches: async (tenantId: string): Promise<Branch[]> => {
+    const res = await api.get(`/tenants/${tenantId}/branches`)
+    const data = res.data?.data
+    return (Array.isArray(data) ? data : data?.items ?? []) as Branch[]
   },
+  createBranch: async (tenantId: string, payload: Partial<Branch>) => {
+    const res = await api.post(`/tenants/${tenantId}/branches`, payload)
+    return res.data.data as Branch
+  },
+  updateBranch: async (branchId: string, payload: Partial<Branch>) => {
+    const res = await api.put(`/tenants/branches/${branchId}`, payload)
+    return res.data.data as Branch
+  },
+  removeBranch: async (branchId: string) => {
+    await api.delete(`/tenants/branches/${branchId}`)
+  },
+
   notifications: async (id: string) => {
     const res = await api.get(`/tenants/${id}/notifications`)
     return res.data.data
