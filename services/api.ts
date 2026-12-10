@@ -6,7 +6,7 @@ import type { ApiResponse } from '@/types'
 
 const API_BASE_URL =
   (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_URL) ||
-  'http://localhost:4000/api/v1'
+  ''
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -17,6 +17,13 @@ export const api = axios.create({
 
 // Request interceptor: attach bearer token (memory only; never persisted)
 api.interceptors.request.use((config) => {
+  // The instance defaults to JSON. If that stays on a FormData request axios
+  // stringifies the form (the server then sees an empty `{file:{}}` body), so
+  // drop it and let the browser set multipart/form-data with its boundary.
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    config.headers.delete('Content-Type')
+  }
+
   const token = useAuthStore.getState().accessToken
   if (token && !config.headers?.Authorization) {
     config.headers = config.headers || {}

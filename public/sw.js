@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kontorol-shell-v1'
+const CACHE_NAME = 'kontorol-shell-v2'
 const OFFLINE_DOCUMENT = '/offline.html'
 
 self.addEventListener('install', (event) => {

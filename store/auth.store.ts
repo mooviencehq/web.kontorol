@@ -52,8 +52,12 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     set({ initializing: true })
     try {
       const { accessToken } = await authService.refresh()
+      // Store the token before /auth/me: otherwise the request goes out without
+      // an Authorization header, 401s, and the interceptor rotates the refresh
+      // token a second time on every page load.
+      set({ accessToken, isAuthenticated: true })
       const user = await authService.me()
-      set({ accessToken, user, isAuthenticated: true })
+      set({ user, isAuthenticated: true })
     } catch {
       set({ accessToken: null, user: null, isAuthenticated: false })
     } finally {

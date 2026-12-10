@@ -3,8 +3,7 @@
 import { useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/auth.store'
-
-const PLATFORM_ROLES = ['platform_admin', 'support_agent', 'billing_admin']
+import { needsBusinessProfileSetup } from '@/features/auth/redirect'
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter()
@@ -32,13 +31,9 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
       return
     }
 
-    const isPlatform = Array.isArray(user?.roles) && user!.roles.some((role) => PLATFORM_ROLES.includes(role))
-    if (user?.roles?.includes('business_owner') && user.onboardingCompleted === false) {
+    if (needsBusinessProfileSetup(user)) {
       if (pathname !== '/onboarding/business') router.replace('/onboarding/business')
       return
-    }
-    if (user && !isPlatform && (!user.firstName || !user.lastName || !user.businessName)) {
-      if (pathname !== '/auth/profile') router.replace('/auth/profile')
     }
   }, [initialized, accessToken, user, pathname, router])
 

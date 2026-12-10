@@ -242,3 +242,6 @@
 
 @media(max-width:800px){.security-grid{grid-template-columns:1fr}.account-hero h1{font-size:26px}.account-header{flex-wrap:wrap;gap:10px}.account-header-actions{width:100%}}
 
+
+.nav-auth-placeholder{display:inline-block;width:150px;height:40px;border-radius:9px;background:#f7f5f9}
+@media (max-width:620px){.nav-auth-placeholder{width:88px;height:34px}}

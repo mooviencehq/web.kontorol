@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   description: 'Inventory, sales, and every moving part—together at last. Kontorol is the operating system for modern retail businesses.',
   applicationName: 'Kontorol',
   manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Kontorol', statusBarStyle: 'default' },
   keywords: ['Kontorol', 'retail management', 'inventory management', 'point of sale', 'business operations'],
   openGraph: {
     title: 'Kontorol — Run your business. Not around it.',
@@ -23,8 +24,8 @@ export const metadata: Metadata = {
     description: 'Inventory, sales, and every moving part—together at last. Kontorol is the operating system for modern retail businesses.',
   },
   icons: {
-    icon: [{ url: '/SVG/LOGO-DEEP%20PURPLE_1.svg', type: 'image/svg+xml' }],
-    apple: '/PNG/ICON-BLACK.png',
+    icon: [{ url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    apple: '/icons/apple-touch-icon.png',
   },
 }
 

@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { ArrowRight, Boxes } from 'lucide-react'
+import { Boxes } from 'lucide-react'
+import { MarketingMobileAuthLinks, MarketingNavActions } from './auth-nav'
 
 export type MarketingPage = 'home' | 'platform' | 'industries' | 'integrations' | 'how-it-works' | 'pricing'
 
@@ -23,18 +24,14 @@ export function SiteHeader({ activePage = 'home' }: { activePage?: MarketingPage
             </Link>
           ))}
         </div>
-        <div className="nav-actions">
-          <Link href="/auth/login" className="nav-login">Log in</Link>
-          <Link href="/auth/signup" className="button-primary nav-cta">Get started <ArrowRight size={16} /></Link>
-        </div>
+        <MarketingNavActions />
         <details className="mobile-nav">
           <summary aria-label="Open navigation menu">Menu</summary>
           <div className="mobile-nav-panel">
             {links.map(({ href, label, page }) => (
               <Link href={href} key={page} aria-current={activePage === page ? 'page' : undefined}>{label}</Link>
             ))}
-            <Link href="/auth/login">Log in</Link>
-            <Link href="/auth/signup">Get started</Link>
+            <MarketingMobileAuthLinks />
           </div>
         </details>
       </nav>

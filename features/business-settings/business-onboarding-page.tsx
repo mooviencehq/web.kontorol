@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Building2, ImagePlus, LoaderCircle, Palette, Store } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, ImagePlus, LoaderCircle, Palette, Store } from 'lucide-react'
 import AuthGuard from '@/components/auth-guard'
 import { useAuthStore } from '@/store/auth.store'
 import { businessService } from '@/services/business.service'
@@ -70,7 +71,9 @@ function objectValue(value: unknown): Record<string, any> {
   return value && typeof value === 'object' ? value as Record<string, any> : {}
 }
 
-function BusinessOnboardingForm() {
+type BusinessProfileMode = 'onboarding' | 'profile'
+
+function BusinessProfileForm({ mode = 'onboarding' }: { mode?: BusinessProfileMode }) {
   const router = useRouter()
   const user = useAuthStore((state) => state.user)
   const setUser = useAuthStore((state) => state.setUser)
@@ -170,6 +173,14 @@ function BusinessOnboardingForm() {
       handleError('Tax rate must be between 0 and 100')
       return
     }
+    if (!form.phone.trim()) {
+      handleError('Add a business phone number')
+      return
+    }
+    if (!form.address.trim()) {
+      handleError('Add your business address')
+      return
+    }
     setSaving(true)
     try {
       await businessService.completeOnboarding({
@@ -184,6 +195,7 @@ function BusinessOnboardingForm() {
         ...user,
         businessName: form.businessName.trim(),
         onboardingCompleted: true,
+        businessProfileComplete: true,
       }
       setUser(updatedUser)
       router.replace(workspaceHome(updatedUser))
@@ -202,12 +214,20 @@ function BusinessOnboardingForm() {
     <main className={styles.page}>
       <header className={styles.header}>
         <a className={styles.brand} href="/">kontorol</a>
-        <span>Business setup · 1 of 1</span>
+        {mode === 'profile' ? (
+          <Link className={styles.headerLink} href={workspaceHome(user)}><ArrowLeft size={14} /> Back to workspace</Link>
+        ) : (
+          <span>Business setup · 1 of 1</span>
+        )}
       </header>
       <section className={styles.intro}>
-        <span className={styles.eyebrow}>MAKE IT YOURS</span>
-        <h1>Set up your business</h1>
-        <p>Tell us about your business and add your brand. Your workspace will be ready as soon as you save.</p>
+        <span className={styles.eyebrow}>{mode === 'profile' ? 'YOUR BUSINESS' : 'MAKE IT YOURS'}</span>
+        <h1>{mode === 'profile' ? 'Business profile' : 'Set up your business'}</h1>
+        <p>
+          {mode === 'profile'
+            ? 'The details and brand customers see on receipts, invoices and your storefront. Keep them up to date.'
+            : 'Tell us about your business and add your brand. Your workspace will be ready as soon as you save.'}
+        </p>
       </section>
 
       <form className={styles.form} onSubmit={submit}>
@@ -218,8 +238,8 @@ function BusinessOnboardingForm() {
             <label>Legal name<input value={form.legalName} onChange={(event) => update('legalName', event.target.value)} /></label>
             <label>Industry<select value={form.industry} onChange={(event) => update('industry', event.target.value)}><option value="">Select an industry</option><option>Retail</option><option>Grocery</option><option>Pharmacy</option><option>Fashion</option><option>Hospitality</option><option>Electronics</option><option>Wholesale</option><option>Other</option></select></label>
             <label>Contact email<input required type="email" value={form.email} onChange={(event) => update('email', event.target.value)} /></label>
-            <label>Phone<input type="tel" value={form.phone} onChange={(event) => update('phone', event.target.value)} /></label>
-            <label>Business address<input value={form.address} onChange={(event) => update('address', event.target.value)} /></label>
+            <label>Phone<input required type="tel" value={form.phone} onChange={(event) => update('phone', event.target.value)} /></label>
+            <label>Business address<input required value={form.address} onChange={(event) => update('address', event.target.value)} /></label>
             <label>City<input value={form.city} onChange={(event) => update('city', event.target.value)} /></label>
             <label>State / region<input value={form.state} onChange={(event) => update('state', event.target.value)} /></label>
             <label>Country<input value={form.country} onChange={(event) => update('country', event.target.value)} /></label>
@@ -261,9 +281,13 @@ function BusinessOnboardingForm() {
         </section>
 
         <div className={styles.actions}>
-          <p>Your profile and brand can be updated later in Business settings.</p>
+          <p>
+            {mode === 'profile'
+              ? 'Changes apply across your workspace, receipts and storefront immediately.'
+              : 'Your profile and brand can be updated later from your profile page or Business settings.'}
+          </p>
           <button type="submit" disabled={saving || uploading !== null}>
-            {saving ? 'Saving your business…' : 'Save and open workspace'} <ArrowRight size={17} />
+            {saving ? 'Saving your business…' : mode === 'profile' ? 'Save business profile' : 'Save and open workspace'} <ArrowRight size={17} />
           </button>
         </div>
       </form>
@@ -272,5 +296,9 @@ function BusinessOnboardingForm() {
 }
 
 export default function BusinessOnboardingPage() {
-  return <AuthGuard><BusinessOnboardingForm /></AuthGuard>
+  return <AuthGuard><BusinessProfileForm mode="onboarding" /></AuthGuard>
+}
+
+export function BusinessProfilePage() {
+  return <AuthGuard><BusinessProfileForm mode="profile" /></AuthGuard>
 }
