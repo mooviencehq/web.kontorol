@@ -149,12 +149,12 @@ export function WorkspaceSidebar({
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-card">
+          {/* <div className="help-card">
             <div className="help-icon"><CircleHelp size={15} /></div>
             <b>Need a hand?</b>
             <p>We&apos;re here to help you get moving.</p>
             <a href="mailto:hello@kontorol.com">Visit help center <ArrowRight size={12} /></a>
-          </div>
+          </div> */}
           <Link href="/auth/security" className="sidebar-security-link">
             <ShieldCheck size={14} /> Security &amp; sessions
           </Link>
