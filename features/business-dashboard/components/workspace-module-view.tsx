@@ -461,11 +461,11 @@ function OfflinePosWorkspace({
   }
 
   return (
-    <section className="panel" aria-labelledby="offline-pos-title" style={{ marginBottom: 24 }}>
+    <section className="panel pos-workspace-panel" aria-labelledby="offline-pos-title">
       <div className="panel-heading">
         <div>
           <h2 id="offline-pos-title">Offline-ready cash POS</h2>
-          <p>Catalog is cached for this outlet. Drafts remain on this device until server confirmation.</p>
+          <p>Ring up sales offline and sync them to the server when the connection returns.</p>
         </div>
         <span className={`status-pill ${online ? 'green' : 'amber'}`}>
           {online ? <Wifi size={13} /> : <WifiOff size={13} />}
@@ -477,10 +477,10 @@ function OfflinePosWorkspace({
         <div>
           <strong>{catalog?.outlet.name ?? branchName ?? 'Outlet not selected'}</strong>
           <span className="module-record-count" style={{ marginLeft: 10 }}>
-            {catalog?.generatedAt ? `Catalog cached ${new Date(catalog.generatedAt).toLocaleString()}` : 'No cached catalog yet'}
+            {catalog?.generatedAt ? `Catalog cached ${new Date(catalog.generatedAt).toLocaleString()}` : 'Catalog will appear once an outlet is selected'}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="pos-actions">
           {online && (
             <button type="button" className="outline-button" disabled={busy || !branchId} onClick={() => void refreshCatalog(true)}>
               <RefreshCw size={14} /> Refresh catalog
@@ -494,21 +494,21 @@ function OfflinePosWorkspace({
         </div>
       </div>
 
-      {!branchId && <p className="module-error" role="alert">Select an outlet in the workspace sidebar before using POS.</p>}
+      {!branchId && <p className="module-error" role="alert">Choose an outlet from the workspace sidebar to start ringing up sales.</p>}
       {!tenantId && <p className="module-error" role="alert">A signed-in business tenant is required.</p>}
       {catalog && (
-        <p role="note" style={{ margin: '10px 0', color: '#716a78', fontSize: 12 }}>
+        <p className="pos-note" role="note">
           Offline recording is limited to cash. Card authorization cannot be verified offline unless an existing terminal provider explicitly supports it; online checkout remains available below.
         </p>
       )}
       {!online && (
-        <p role="status" style={{ margin: '10px 0', color: '#795600', fontSize: 12 }}>
+        <p className="pos-note pos-note-warning" role="status">
           You are offline. New cash sales are stored locally and will not appear as completed server sales until synced.
         </p>
       )}
 
       {canRecord && catalog && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(260px, .8fr)', gap: 20 }}>
+        <div className="pos-workspace">
           <div>
             <div className="table-search">
               <Search size={15} />
@@ -518,7 +518,7 @@ function OfflinePosWorkspace({
               {visibleProducts.map((product) => {
                 const available = Math.max(0, product.stockQty - (outstandingByProduct[product.id] ?? 0))
                 return (
-                  <article key={product.id} style={{ border: '1px solid #eeeaf4', borderRadius: 12, padding: 12 }}>
+                  <article key={product.id} className="pos-product">
                     <strong style={{ display: 'block' }}>{product.name}</strong>
                     <small>{product.sku} · {available} available · {money(Number(product.sellingPrice))}</small>
                     <button
@@ -536,7 +536,7 @@ function OfflinePosWorkspace({
               {!visibleProducts.length && <p className="module-chart-empty">No cached products match this search.</p>}
             </div>
           </div>
-          <aside style={{ border: '1px solid #eeeaf4', borderRadius: 12, padding: 14, alignSelf: 'start' }}>
+          <aside className="pos-cart">
             <h3 style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 0 }}><ShoppingCart size={16} /> Cash sale</h3>
             {Object.entries(cart).map(([productId, quantity]) => {
               const product = catalog.products.find((item) => item.id === productId)
@@ -562,10 +562,10 @@ function OfflinePosWorkspace({
         </div>
       )}
 
-      <div className="module-summary-cards" style={{ marginTop: 18 }}>
-        <article className="kpi-card"><span>Pending sync</span><b>{pendingCount}</b><small>Saved on this device only</small></article>
-        <article className="kpi-card"><span>Conflicts</span><b>{conflictCount}</b><small>Needs outlet/catalog review</small></article>
-        <article className="kpi-card"><span>Synced</span><b>{drafts.filter((sale) => sale.status === 'synced').length}</b><small>Confirmed by server</small></article>
+      <div className="module-summary-cards pos-queue">
+        <article className="kpi-card"><span>Pending sync</span><b>{pendingCount}</b><small>Queued locally, not yet sent to the server</small></article>
+        <article className="kpi-card"><span>Conflicts</span><b>{conflictCount}</b><small>Need review before they can sync</small></article>
+        <article className="kpi-card"><span>Synced</span><b>{drafts.filter((sale) => sale.status === 'synced').length}</b><small>Confirmed and saved on the server</small></article>
       </div>
 
       {drafts.length > 0 && (
@@ -634,6 +634,7 @@ export default function WorkspaceModuleView({
   const [toast, setToast] = useState('')
   const branchFilterUnavailable = Boolean(branchId && !supportsBranchFilter(section))
   const readOnly = Boolean(forcedReadOnly ?? role === 'auditor') || branchFilterUnavailable
+  const canRecord = !forcedReadOnly && role !== 'auditor'
   const crud = getModuleCrud(section, queryContext)
 
   const refreshRows = useCallback(async () => {
@@ -814,12 +815,12 @@ export default function WorkspaceModuleView({
       </div>
 
       {section === 'pos' && (
-        <OfflinePosWorkspace
-          tenantId={queryContext.tenantId}
-          branchId={branchId}
-          branchName={branch}
-          canRecord={!readOnly}
-        />
+          <OfflinePosWorkspace
+            tenantId={queryContext.tenantId}
+            branchId={branchId}
+            branchName={branch}
+            canRecord={canRecord}
+          />
       )}
 
       {loadError && <p className="module-error" role="alert">Could not load live data: {loadError}</p>}

@@ -219,7 +219,7 @@ export default function DashboardView({
             <Link className="header-avatar" href="/auth/profile" aria-label="Open profile">{initials(`${user.firstName || ''} ${user.lastName || ''}`) || 'U'}</Link>
           </header>
           <div className="dash-content">
-            <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranch} />
+            <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranch} branchId={selectedBranch || undefined} />
           </div>
         </section>
       </main>

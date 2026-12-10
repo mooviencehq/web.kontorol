@@ -45,7 +45,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('receipt', 'Receipt number'),
       field('customer', 'Customer'),
       field('total', 'Total amount', 'number'),
-      field('payment', 'Payment method', 'select', ['Cash', 'Card', 'Bank transfer', 'Monnify']),
+      field('payment', 'Payment method', 'select', ['Cash', 'Paystack card', 'Bank transfer', 'POS terminal']),
       field('status', 'Sale status', 'select', ['Completed', 'Held', 'Refunded']),
     ],
     actions: [],
