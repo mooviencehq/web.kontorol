@@ -516,7 +516,7 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
 }
 
 const actionSupport: Record<string, readonly string[]> = {
-  pos: ['Resume held sale', 'Process refund', 'Process return'],
+  pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
   orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup'],
   products: ['Adjust availability'],
   inventory: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],
@@ -564,6 +564,10 @@ export async function executeModuleAction(
     return
   }
 
+  if (section === 'pos' && action === 'Hold sale') {
+    await posService.hold(requireRecordId(), { notes: values.notes || undefined })
+    return
+  }
   if (section === 'pos' && action === 'Resume held sale') {
     await posService.resume(requireRecordId())
     return

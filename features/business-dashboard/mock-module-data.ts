@@ -48,8 +48,8 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('payment', 'Payment method', 'select', ['Cash', 'Paystack card', 'Bank transfer', 'POS terminal']),
       field('status', 'Sale status', 'select', ['Completed', 'Held', 'Refunded']),
     ],
-    actions: [],
-    rowActions: ['Resume held sale', 'Process refund', 'Process return'],
+    rowActions: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
+    actions: ['Cash drawer reconciliation'],
   },
   orders: {
     title: 'Orders',

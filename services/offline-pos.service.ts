@@ -36,6 +36,9 @@ export interface OfflineSaleDraft {
   conflictMessage?: string
   serverSaleId?: string
   receiptNumber?: string
+  discount: number
+  couponCode?: string
+  giftCardRef?: string
 }
 
 const DATABASE_NAME = 'kontorol-offline-pos'
@@ -99,7 +102,7 @@ export const offlinePosService = {
       cashierId: draft.cashierId,
       paymentMethod: draft.paymentMethod,
       createdAt: draft.createdAt,
-      items: draft.items,
+            items: draft.items,
     })
     return response.data.data
   },

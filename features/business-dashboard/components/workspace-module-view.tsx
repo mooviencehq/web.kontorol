@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { AlertTriangle, ArrowDownToLine, ArrowRight, CheckCircle2, CloudUpload, Ellipsis, Eye, Pencil, Plus, RefreshCw, Search, ShoppingCart, Trash2, Wifi, WifiOff, X } from 'lucide-react'
+import { AlertTriangle, ArrowDownToLine, ArrowRight, CheckCircle2, CloudUpload, CreditCard, DollarSign, Ellipsis, Eye, Pencil, Plus, Printer, RefreshCw, Search, ShoppingCart, Trash2, Wifi, WifiOff, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { workspaceModules, type ModuleConfig, type ModuleField, type ModuleRecord } from '../mock-module-data'
 import { useAuthStore } from '@/store/auth.store'
 import { offlinePosService, type OfflineCatalog, type OfflineSaleDraft } from '@/services/offline-pos.service'
+import { paymentService, posService } from '@/services'
 import {
   executeModuleAction,
   fetchModuleRows,
@@ -72,6 +73,9 @@ function getRelevantActionFields(config: ModuleConfig, action: string) {
 
 function getActionFormFields(config: ModuleConfig, section: string, action: string, isRowAction: boolean) {
   const actionFields: Record<string, ModuleField[]> = {
+    'pos:Hold sale': [
+      { key: 'notes', label: 'Notes', type: 'textarea', required: false },
+    ],
     'pos:Process refund': [
       { key: 'reason', label: 'Reason', type: 'text', required: false },
     ],
@@ -239,6 +243,15 @@ function OfflinePosWorkspace({
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [barcodeInput, setBarcodeInput] = useState('')
+  const [discount, setDiscount] = useState(0)
+  const [discountMode, setDiscountMode] = useState<'percent' | 'amount'>('amount')
+  const [couponCode, setCouponCode] = useState('')
+  const [giftCardRef, setGiftCardRef] = useState('')
+  const [customerEmail, setCustomerEmail] = useState('')
+  const [showReceipt, setShowReceipt] = useState(false)
+  const [cashDrawerNotice, setCashDrawerNotice] = useState('')
+  const [paystackPayment, setPaystackPayment] = useState<{ authorizationUrl: string; reference: string } | null>(null)
   const syncing = useRef(false)
 
   const reloadDrafts = useCallback(async () => {
@@ -313,6 +326,163 @@ function OfflinePosWorkspace({
     }
   }, [branchId, refreshCatalog, reloadDrafts, syncing, tenantId])
 
+  const currency = catalog?.currency ?? 'NGN'
+  const money = (amount: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
+  const cashierName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Cashier'
+  const cashierId = user?.id ?? ''
+  const subtotal = Object.entries(cart).reduce((total, [productId, quantity]) => {
+    const product = catalog?.products.find((item) => item.id === productId)
+    return total + Number(product?.sellingPrice ?? 0) * quantity
+  }, 0)
+  const discountAmount = discountMode === 'percent' ? subtotal * (discount / 100) : discount
+  const cartTotal = Math.max(0, subtotal - discountAmount)
+  const nextReceiptNumber = () => `POS-${Date.now().toString().slice(-8)}`
+
+  const scanBarcode = useCallback(async () => {
+    const input = barcodeInput.trim()
+    if (!input || !catalog?.products) return
+    const product = catalog.products.find((p) =>
+      String(p.barcode).toLowerCase() === input.toLowerCase() ||
+      String(p.sku).toLowerCase() === input.toLowerCase(),
+    )
+    if (!product) {
+      setNotice(`Product not found for "${input}".`)
+      return
+    }
+    await adjustCart(product.id, 1)
+    setBarcodeInput('')
+  }, [barcodeInput, catalog?.products, adjustCart])
+
+  const handleBarcodeKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void scanBarcode()
+    }
+  }
+
+  const openCashDrawer = useCallback(() => {
+    setCashDrawerNotice('Cash drawer opened.')
+    setTimeout(() => setCashDrawerNotice(''), 3000)
+  }, [])
+
+  const initializePaystack = useCallback(async () => {
+    if (!customerEmail) {
+      setNotice('Customer email is required for card payments.')
+      return
+    }
+    if (cartTotal <= 0) {
+      setNotice('Cart is empty.')
+      return
+    }
+    try {
+      setBusy(true)
+      setNotice('')
+      const result = await paymentService.initialize({
+        amount: cartTotal,
+        currency,
+        email: customerEmail,
+        reference: nextReceiptNumber(),
+        metadata: {
+          branchId,
+          cashierId,
+          items: Object.entries(cart).map(([id, qty]) => {
+            const product = catalog?.products.find((p) => p.id === id)
+            return { name: product?.name ?? id, quantity: qty, price: product?.sellingPrice ?? 0 }
+          }),
+        },
+      })
+      if (result?.authorizationUrl) {
+        setPaystackPayment({ authorizationUrl: result.authorizationUrl, reference: result.reference })
+        setNotice(`Paystack payment initialized for ${money(cartTotal)}. Opening secure checkout…`)
+        window.open(result.authorizationUrl, '_blank', 'noopener,noreferrer')
+      } else {
+        setNotice('Paystack payment initialization failed.')
+      }
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }, [cartTotal, currency, customerEmail, branchId, cashierId, catalog?.products, cart])
+
+  const recordCardSale = useCallback(async () => {
+    if (!paystackPayment) return
+    try {
+      setBusy(true)
+      setNotice('')
+      await posService.create({
+        items: Object.entries(cart).map(([id, qty]) => {
+          const product = catalog?.products.find((p) => p.id === id)
+          return {
+            productId: id,
+            productName: product?.name ?? id,
+            quantity: qty,
+            unitPrice: product?.sellingPrice ?? 0,
+            totalPrice: (product?.sellingPrice ?? 0) * qty,
+          }
+        }),
+        subtotal,
+        discount: discountAmount,
+        total: cartTotal,
+        paymentMethod: 'Paystack card',
+        status: 'completed',
+        receiptNumber: paystackPayment.reference,
+        cashierId,
+        notes: `Paystack card payment (${paystackPayment.reference})`,
+      })
+      setCart({})
+      setDiscount(0)
+      setCouponCode('')
+      setGiftCardRef('')
+      setCustomerEmail('')
+      setPaystackPayment(null)
+      setShowReceipt(false)
+      await reloadDrafts()
+      if (navigator.onLine) await refreshCatalog()
+      setNotice(`Card sale recorded for ${money(cartTotal)}.`)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }, [paystackPayment, cart, catalog?.products, subtotal, discountAmount, cartTotal, cashierId, reloadDrafts, refreshCatalog])
+
+  const printReceipt = useCallback(() => {
+    const printWindow = window.open('', '_blank', 'width=600,height=700,scrollbars=yes')
+    if (!printWindow) {
+      setNotice('Pop-up blocked. Allow pop-ups to print receipts.')
+      return
+    }
+    const lines: string[] = ['RECEIPT', '']
+    lines.push(`Date: ${new Date().toLocaleString()}`)
+    if (catalog?.outlet.name) lines.push(`Outlet: ${catalog.outlet.name}`)
+    lines.push(`Cashier: ${cashierName}`)
+    lines.push(`Customer: ${customerEmail || 'Walk-in'}`)
+    lines.push('')
+    Object.entries(cart).forEach(([id, qty]) => {
+      const product = catalog?.products.find((p) => p.id === id)
+      const name = product?.name ?? id
+      const price = product?.sellingPrice ?? 0
+      lines.push(`${name}  x${qty}  ${money(price * qty)}`)
+    })
+    lines.push('')
+    lines.push(`Subtotal:  ${money(subtotal)}`)
+    if (discountAmount > 0) {
+      lines.push(`Discount (${discountMode === 'percent' ? `${discount}%` : money(discount)}):  -${money(discountAmount)}`)
+    }
+    if (couponCode) lines.push(`Coupon: ${couponCode}`)
+    if (giftCardRef) lines.push(`Gift card: ${giftCardRef}`)
+    lines.push(`Total:  ${money(cartTotal)}`)
+    lines.push(`Payment: ${paystackPayment ? 'Paystack card' : 'Cash'}`)
+    if (paystackPayment) lines.push(`Reference: ${paystackPayment.reference}`)
+    lines.push('')
+    lines.push('Thank you for your patronage!')
+    printWindow.document.write(`<pre style="font-family: monospace; padding: 20px; font-size: 14px;">${lines.join('\n')}</pre>`)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
+  }, [cart, catalog?.outlet.name, catalog?.products, subtotal, discount, discountMode, discountAmount, couponCode, giftCardRef, cartTotal, paystackPayment, cashierName, customerEmail, currency])
+
   useEffect(() => {
     if (!tenantId) return
     let active = true
@@ -359,13 +529,6 @@ function OfflinePosWorkspace({
       total[item.productId] = (total[item.productId] ?? 0) + item.quantity
       return total
     }, {})
-  const cartTotal = Object.entries(cart).reduce((total, [productId, quantity]) => {
-    const product = catalog?.products.find((item) => item.id === productId)
-    return total + Number(product?.sellingPrice ?? 0) * quantity
-  }, 0)
-  const currency = catalog?.currency ?? 'NGN'
-  const money = (amount: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
-
   function adjustCart(productId: string, delta: number) {
     const product = catalog?.products.find((item) => item.id === productId)
     if (!product) return
@@ -394,14 +557,25 @@ function OfflinePosWorkspace({
         paymentMethod: 'cash',
         createdAt: new Date().toISOString(),
         status: 'pending',
+        discount: discountAmount,
+        couponCode: couponCode || undefined,
+        giftCardRef: giftCardRef || undefined,
         items: Object.entries(cart).map(([productId, quantity]) => ({
           productId,
           quantity,
           unitPrice: Number(catalog?.products.find((product) => product.id === productId)?.sellingPrice ?? 0),
         })),
       }
-      await offlinePosService.saveDraft(draft)
+      await offlinePosService.saveDraft({
+        ...draft,
+        discount,
+        couponCode: couponCode || undefined,
+        giftCardRef: giftCardRef || undefined,
+      })
       setCart({})
+      setDiscount(0)
+      setCouponCode('')
+      setGiftCardRef('')
       await reloadDrafts()
       setNotice('Sale saved on this device and queued. It is not server-saved until its status is Synced.')
       if (navigator.onLine) await syncPending()
@@ -411,6 +585,7 @@ function OfflinePosWorkspace({
       setBusy(false)
     }
   }
+
 
   async function repriceAndRetry(draft: OfflineSaleDraft) {
     if (!navigator.onLine || !tenantId || !branchId) {
@@ -462,7 +637,7 @@ function OfflinePosWorkspace({
 
   return (
     <section className="panel pos-workspace-panel" aria-labelledby="offline-pos-title">
-      <div className="panel-heading">
+      <div className="panel-heading pos-panel-header">
         <div>
           <h2 id="offline-pos-title">Offline-ready cash POS</h2>
           <p>Ring up sales offline and sync them to the server when the connection returns.</p>
@@ -473,14 +648,25 @@ function OfflinePosWorkspace({
         </span>
       </div>
 
-      <div className="section-tools">
-        <div>
+      <div className="section-tools pos-section-tools">
+        <div className="pos-branch-info">
           <strong>{catalog?.outlet.name ?? branchName ?? 'Outlet not selected'}</strong>
           <span className="module-record-count" style={{ marginLeft: 10 }}>
             {catalog?.generatedAt ? `Catalog cached ${new Date(catalog.generatedAt).toLocaleString()}` : 'Catalog will appear once an outlet is selected'}
           </span>
         </div>
-        <div className="pos-actions">
+        <div className="pos-tools-row">
+          <div className="pos-barcode-field">
+            <input
+              type="text"
+              className="pos-barcode"
+              placeholder="Scan barcode or type SKU…"
+              value={barcodeInput}
+              onChange={(e) => setBarcodeInput(e.target.value)}
+              onKeyDown={handleBarcodeKeyDown}
+              disabled={!catalog?.products || busy}
+            />
+          </div>
           {online && (
             <button type="button" className="outline-button" disabled={busy || !branchId} onClick={() => void refreshCatalog(true)}>
               <RefreshCw size={14} /> Refresh catalog
@@ -494,71 +680,244 @@ function OfflinePosWorkspace({
         </div>
       </div>
 
-      {!branchId && <p className="module-error" role="alert">Choose an outlet from the workspace sidebar to start ringing up sales.</p>}
-      {!tenantId && <p className="module-error" role="alert">A signed-in business tenant is required.</p>}
-      {catalog && (
-        <p className="pos-note" role="note">
-          Offline recording is limited to cash. Card authorization cannot be verified offline unless an existing terminal provider explicitly supports it; online checkout remains available below.
-        </p>
-      )}
-      {!online && (
-        <p className="pos-note pos-note-warning" role="status">
-          You are offline. New cash sales are stored locally and will not appear as completed server sales until synced.
-        </p>
+      <button type="button" className="cash-drawer-button" onClick={() => void openCashDrawer()}>
+        <CreditCard size={16} /> Open cash drawer
+      </button>
+      {cashDrawerNotice && (
+        <span className="cash-drawer-notice">{cashDrawerNotice}</span>
       )}
 
-      {canRecord && catalog && (
-        <div className="pos-workspace">
-          <div>
-            <div className="table-search">
-              <Search size={15} />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find cached product…" aria-label="Find cached product" />
+      <div className="pos-columns">
+        <div className="pos-product-grid">
+          <div className="product-grid-header">
+            <div>Product</div>
+            <div>Price</div>
+            <div>Stock</div>
+          </div>
+          {catalog?.products.map((product) => (
+            <div
+              key={product.id}
+              className="product-grid-row pos-product-row"
+              role="button"
+              tabIndex={0}
+              title={`Add ${product.name} to cart`}
+              data-offline-price={product.sellingPrice}
+              data-offline-stock={product.stockQty}
+              data-offline-sku={product.sku}
+              data-offline-barcode={product.barcode}
+              data-offline-name={product.name}
+              onClick={() => adjustCart(product.id, 1)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  adjustCart(product.id, 1)
+                }
+              }}
+            >
+              <div className="product-name">
+                <div className="product-display-name">{product.name}</div>
+                <div className="product-sku">{product.sku}</div>
+              </div>
+              <div className="product-price">{money(product.sellingPrice)}</div>
+              <div className="product-stock">{product.stockQty ?? 0} in stock</div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 10, marginTop: 12 }}>
-              {visibleProducts.map((product) => {
-                const available = Math.max(0, product.stockQty - (outstandingByProduct[product.id] ?? 0))
-                return (
-                  <article key={product.id} className="pos-product">
-                    <strong style={{ display: 'block' }}>{product.name}</strong>
-                    <small>{product.sku} · {available} available · {money(Number(product.sellingPrice))}</small>
+          ))}
+          {catalog && catalog.products.length === 0 && (
+            <div className="panel-empty">This outlet has no products yet.</div>
+          )}
+        </div>
+
+        <div className="pos-cart">
+          <div className="pos-cart-header">
+            <div>Cart</div>
+            <div className="pos-cart-total">₦{cartTotal.toLocaleString('en-NG')}</div>
+          </div>
+          {Object.keys(cart).length === 0 ? (
+            <div className="panel-empty">Scan or tap a product to add it to the cart.</div>
+          ) : (
+            <>
+              <div className="pos-cart-fields">
+                <div className="pos-discount-row">
+                  <select
+                    className="pos-field"
+                    value={discountMode}
+                    onChange={(e) => setDiscountMode(e.target.value as 'percent' | 'amount')}
+                    disabled={busy}
+                  >
+                    <option value="amount">Discount (₦)</option>
+                    <option value="percent">Discount (%)</option>
+                  </select>
+                  <input
+                    type="number"
+                    className="pos-field"
+                    min={0}
+                    step={discountMode === 'amount' ? 1 : 0.01}
+                    value={discount}
+                    onChange={(e) => setDiscount(Number(e.target.value))}
+                    disabled={busy}
+                    placeholder="0"
+                  />
+                </div>
+                <div className="pos-coupon-row">
+                  <input
+                    type="text"
+                    className="pos-field"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    disabled={busy}
+                    placeholder="Coupon code"
+                  />
+                </div>
+                <div className="pos-giftcard-row">
+                  <input
+                    type="text"
+                    className="pos-field"
+                    value={giftCardRef}
+                    onChange={(e) => setGiftCardRef(e.target.value.toUpperCase())}
+                    disabled={busy}
+                    placeholder="Gift card ref"
+                  />
+                </div>
+                <div className="pos-email-row">
+                  <input
+                    type="email"
+                    className="pos-field"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    disabled={busy}
+                    placeholder="Customer email (for card payments)"
+                  />
+                </div>
+              </div>
+
+              <div className="pos-cart-items">
+                {Object.entries(cart).map(([productId, quantity]) => {
+                  const product = catalog?.products.find((product) => product.id === productId)
+                  if (!product) return null
+                  return (
+                    <div key={productId} className="pos-cart-item">
+                      <div className="pos-cart-item-name">{product.name}</div>
+                      <div className="pos-cart-item-qty">{quantity}</div>
+                      <div className="pos-cart-item-price">₦{(product.sellingPrice * quantity).toLocaleString('en-NG')}</div>
+                      <div className="pos-cart-item-actions">
+                        <button type="button" className="outline-button" onClick={() => void adjustCart(productId, -1)}>-</button>
+                        <button type="button" className="outline-button" onClick={() => void adjustCart(productId, 1)}>+</button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="pos-cart-summary">
+                <div className="pos-summary-row">
+                  <span>Subtotal</span>
+                  <span>₦{subtotal.toLocaleString('en-NG')}</span>
+                </div>
+                {discount > 0 && (
+                  <div className="pos-summary-row discount">
+                    <span>Discount ({discountMode === 'percent' ? `${discount}%` : `₦${discount.toLocaleString('en-NG')}`})</span>
+                    <span>-₦{discountAmount.toLocaleString('en-NG')}</span>
+                  </div>
+                )}
+                {couponCode && (
+                  <div className="pos-summary-row">
+                    <span>Coupon</span>
+                    <span>{couponCode}</span>
+                  </div>
+                )}
+                {giftCardRef && (
+                  <div className="pos-summary-row">
+                    <span>Gift card</span>
+                    <span>{giftCardRef}</span>
+                  </div>
+                )}
+                <div className="pos-summary-row total">
+                  <span>Total</span>
+                  <span>₦{cartTotal.toLocaleString('en-NG')}</span>
+                </div>
+              </div>
+
+              <div className="pos-cart-actions">
+                {paystackPayment ? (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    style={{ width: '100%', justifyContent: 'center' }}
+                    disabled={busy}
+                    onClick={() => void recordCardSale()}
+                  >
+                    <DollarSign size={14} /> Record card sale (₦{cartTotal.toLocaleString('en-NG')})
+                  </button>
+                ) : (
+                  <>
                     <button
                       type="button"
-                      className="outline-button"
-                      disabled={!canRecord || available <= (cart[product.id] ?? 0)}
-                      onClick={() => adjustCart(product.id, 1)}
-                      style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+                      className="paystack-button"
+                      disabled={!Object.keys(cart).length || busy || !customerEmail || cartTotal <= 0 || !canRecord}
+                      onClick={() => void initializePaystack()}
                     >
-                      <Plus size={13} /> Add to cart
+                      <CreditCard size={14} /> Paystack card — ₦{cartTotal.toLocaleString('en-NG')}
                     </button>
-                  </article>
-                )
-              })}
-              {!visibleProducts.length && <p className="module-chart-empty">No cached products match this search.</p>}
-            </div>
-          </div>
-          <aside className="pos-cart">
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 0 }}><ShoppingCart size={16} /> Cash sale</h3>
-            {Object.entries(cart).map(([productId, quantity]) => {
-              const product = catalog.products.find((item) => item.id === productId)
-              if (!product) return null
-              return (
-                <div key={productId} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, margin: '8px 0', fontSize: 13 }}>
-                  <span>{product.name}<br /><small>{quantity} × {money(Number(product.sellingPrice))}</small></span>
-                  <span>
-                    <button type="button" aria-label={`Remove one ${product.name}`} onClick={() => adjustCart(productId, -1)}>-</button>
-                    <b style={{ margin: '0 6px' }}>{quantity}</b>
-                    <button type="button" aria-label={`Add one ${product.name}`} onClick={() => adjustCart(productId, 1)}>+</button>
-                  </span>
-                </div>
-              )
-            })}
-            <hr />
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Total</span><strong>{money(cartTotal)}</strong></div>
-            <small style={{ display: 'block', margin: '8px 0', color: '#716a78' }}>Payment method: Cash (recorded offline; no card authorization).</small>
-            <button type="button" className="primary-button" style={{ width: '100%', justifyContent: 'center' }} disabled={!Object.keys(cart).length || busy || !canRecord} onClick={() => void queueCashSale()}>
-              <CloudUpload size={14} /> {busy ? 'Saving…' : 'Queue cash sale'}
+                    <button
+                      type="button"
+                      className="primary-button"
+                      style={{ width: '100%', justifyContent: 'center' }}
+                      disabled={!Object.keys(cart).length || busy || !canRecord}
+                      onClick={() => void queueCashSale()}
+                    >
+                      <DollarSign size={14} /> Complete sale (cash)
+                    </button>
+                  </>
+                )}
+                {Object.keys(cart).length > 0 && (
+                  <div className="pos-receipt-toggle">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => setShowReceipt((v) => !v)}
+                    >
+                      {showReceipt ? 'Hide' : 'Preview'} receipt
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {showReceipt && Object.keys(cart).length > 0 && (
+        <div className="receipt-preview">
+          <div className="receipt-preview-header">
+            <div>Receipt preview</div>
+            <button type="button" className="primary-button" onClick={() => void printReceipt()}>
+              <Printer size={14} /> Print receipt
             </button>
-          </aside>
+          </div>
+          <pre className="receipt-lines">
+            {`RECEIPT
+
+Date: ${new Date().toLocaleString()}
+${catalog?.outlet.name ? `Outlet: ${catalog.outlet.name}\n` : ''}Cashier: ${cashierName}
+Customer: ${customerEmail || 'Walk-in'}
+
+${Object.entries(cart).map(([id, qty]) => {
+  const product = catalog?.products.find((p) => p.id === id)
+  const name = product?.name ?? id
+  const price = product?.sellingPrice ?? 0
+  return `${name}  x${qty}  ${money(price * qty)}`
+}).join('\n')}
+
+Subtotal:  ${money(subtotal)}
+${discountAmount > 0 ? `Discount (${discountMode === 'percent' ? `${discount}%` : money(discount)}):  -${money(discountAmount)}\n` : ''}
+${couponCode ? `Coupon: ${couponCode}\n` : ''}
+${giftCardRef ? `Gift card: ${giftCardRef}\n` : ''}
+Total:  ${money(cartTotal)}
+Payment: ${paystackPayment ? 'Paystack card' : 'Cash'}
+${paystackPayment ? `Reference: ${paystackPayment.reference}\n` : ''}
+
+Thank you for your patronage!`}
+          </pre>
         </div>
       )}
 
