@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { ArrowRight, Check, Command, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowRight, Bell, Check, Command, Search, X } from 'lucide-react'
 import { businessRoleLabels, type BusinessRole } from '../roles'
 import { useAuthStore } from '@/store/auth.store'
 
@@ -29,12 +29,14 @@ type DashboardActionDialogProps = {
   onClose: () => void
   onCreateSale?: (sale: { customer: string; product: string; amount: string }) => void
   onCreatePurchaseOrder?: (purchase: { supplier: string; item: string; quantity: string }) => void
-  onCancelOrder: (orderId: string) => void
+  onCancelOrder?: (orderId: string) => void
   onNavigate: (section: string) => void
-  onReceipt: (orderId: string) => void
-  onSetPeriod: (period: string) => void
-  orders: DashboardOrder[]
+  onReceipt?: (orderId: string) => void
+  onSetPeriod?: (period: string) => void
+  orders?: DashboardOrder[]
   records: SearchRecord[]
+  isLoadingSearch?: boolean
+  searchError?: string
   role: BusinessRole
   tenantName: string
 }
@@ -47,8 +49,10 @@ export function DashboardActionDialog({
   onNavigate,
   onReceipt,
   onSetPeriod,
-  orders,
+  orders = [],
   records,
+  isLoadingSearch = false,
+  searchError = '',
   role,
   tenantName,
 }: DashboardActionDialogProps) {
@@ -58,6 +62,8 @@ export function DashboardActionDialog({
   const [period, setPeriod] = useState('This week')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+
+  useEffect(() => setQuery(''), [dialog])
 
   const searchResults = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
@@ -76,6 +82,7 @@ export function DashboardActionDialog({
   const isPurchaseForm = dialog === 'Create purchase order'
   const isSearch = dialog === 'Search'
   const isProfile = dialog === 'Your profile' || dialog === 'Account settings'
+  const isNotifications = dialog === 'Notifications'
   const title = viewedOrder ? `Order ${viewedOrder.id}` : dialog
 
   return (
@@ -89,17 +96,21 @@ export function DashboardActionDialog({
 
         {isSearch ? (
           <>
-            <p>Search demo orders, products, customers, and workspace sections.</p>
+            <p>Search active products, customers, recent orders, and workspace sections.</p>
             <label className="dialog-search">
               <Search size={16}/>
               <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try “orders” or “milk”" aria-label="Search the workspace"/>
             </label>
+            {isLoadingSearch && <p className="dialog-footnote" role="status">Searching your workspace…</p>}
+            {searchError && <p className="dialog-footnote" role="alert">{searchError}</p>}
             <div className="search-results" role="listbox" aria-label="Search results">
               {searchResults.length ? searchResults.map((record) => (
-                <button key={`${record.section}-${record.title}`} role="option" aria-selected="false" onClick={() => onNavigate(record.section)}>
+                <button key={`${record.section}-${record.title}`} role="option" aria-selected="false" onClick={() => { onNavigate(record.section); onClose() }}>
                   <span><b>{record.title}</b><small>{record.detail}</small></span><ArrowRight size={14}/>
                 </button>
-              )) : <p className="search-empty">No matches. Try a customer, product, or section name.</p>}
+              )) : isLoadingSearch
+                ? null
+                : <p className="search-empty">No matches. Try a customer, product, or section name.</p>}
             </div>
           </>
         ) : isProfile ? (
@@ -110,9 +121,18 @@ export function DashboardActionDialog({
               <div><dt>Email</dt><dd>{authUser?.email || '—'}</dd></div>
               <div><dt>Business</dt><dd>{tenantName}</dd></div>
               <div><dt>Active branch</dt><dd>{branch}</dd></div>
-              <div><dt>Preview role</dt><dd>{businessRoleLabels[role]}</dd></div>
+              <div><dt>Role</dt><dd>{businessRoleLabels[role]}</dd></div>
             </dl>
-            <p className="dialog-footnote">Profile changes and sign-in are not connected in this frontend preview.</p>
+          </>
+        ) : isNotifications ? (
+          <>
+            <p>Updates for {tenantName} and {branch}.</p>
+            <div className="notification-empty-state">
+              <span className="notification-empty-icon"><Bell size={19}/></span>
+              <b>You&apos;re all caught up</b>
+              <small>New order, inventory, and team updates will appear here.</small>
+            </div>
+            <div className="dialog-actions"><button className="primary-button" onClick={onClose}>Done <Check size={14}/></button></div>
           </>
         ) : viewedOrder ? (
           <>
@@ -125,7 +145,7 @@ export function DashboardActionDialog({
               <div><dt>Placed</dt><dd>{viewedOrder.date}</dd></div>
             </dl>
             <div className="dialog-actions">
-              <button className="outline-button" onClick={() => onReceipt(viewedOrder.backendId || viewedOrder.id)}>Prepare receipt</button>
+              <button className="outline-button" onClick={() => onReceipt?.(viewedOrder.backendId || viewedOrder.id)}>Prepare receipt</button>
               <button className="primary-button" onClick={onClose}>Done</button>
             </div>
           </>
@@ -134,7 +154,7 @@ export function DashboardActionDialog({
             <p>Cancel order {cancelOrderId}? This will update the saved order.</p>
             <div className="dialog-actions">
               <button className="outline-button" onClick={onClose}>Keep order</button>
-              <button className="primary-button destructive-button" onClick={() => onCancelOrder(cancelOrderId)}>Cancel order <ArrowRight size={14}/></button>
+              <button className="primary-button destructive-button" onClick={() => onCancelOrder?.(cancelOrderId)}>Cancel order <ArrowRight size={14}/></button>
             </div>
           </>
         ) : isSaleForm ? (
@@ -153,7 +173,7 @@ export function DashboardActionDialog({
             <div className="dialog-form">
               <label>Quick range<select value={period} onChange={(event) => setPeriod(event.target.value)}><option>This week</option><option>This month</option><option>Last 30 days</option><option>Year to date</option><option>Custom range</option></select></label>
               {period === 'Custom range' && <div className="date-range-fields"><label>From<input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)}/></label><label>To<input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)}/></label></div>}
-              <div className="dialog-actions"><button className="outline-button" onClick={onClose}>Cancel</button><button className="primary-button" onClick={() => { onSetPeriod(period); onClose() }}>Apply range <ArrowRight size={14}/></button></div>
+              <div className="dialog-actions"><button className="outline-button" onClick={onClose}>Cancel</button><button className="primary-button" onClick={() => { onSetPeriod?.(period); onClose() }}>Apply range <ArrowRight size={14}/></button></div>
             </div>
           </>
         ) : dialog === 'Sales channels' ? (

@@ -32,7 +32,7 @@ const field = (
 export const workspaceModules: Record<string, ModuleConfig> = {
   pos: {
     title: 'Point of sale',
-    description: 'Ring up sales, take payments, and manage held transactions for this outlet.',
+    description: 'Check out unpaid orders from this outlet and record the payment.',
     createLabel: 'Start a sale',
     columns: [
       { key: 'receipt', label: 'Receipt' },
@@ -44,13 +44,20 @@ export const workspaceModules: Record<string, ModuleConfig> = {
     ],
     fields: [
       field('receipt', 'Receipt number'),
+      field('createdAt', 'Date and time'),
+      field('branch', 'Outlet'),
+      field('cashier', 'Cashier'),
       field('customer', 'Customer'),
+      field('items', 'Products'),
+      field('discount', 'Discount'),
+      field('tax', 'Tax'),
       field('total', 'Total amount', 'number'),
       field('payment', 'Payment method', 'select', ['Cash', 'Paystack card', 'Bank transfer', 'POS terminal']),
+      field('paymentStatus', 'Payment status'),
       field('status', 'Sale status', 'select', ['Completed', 'Held', 'Refunded']),
     ],
     rowActions: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
-    actions: ['Cash drawer reconciliation'],
+    actions: [],
   },
   orders: {
     title: 'Orders',
@@ -68,6 +75,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('order', 'Order number'),
       field('customer', 'Customer'),
       field('channel', 'Sales channel', 'select', ['In-store', 'Online store', 'Chowdeck']),
+      field('items', 'Items (SKU:quantity, one per line)', 'textarea'),
       field('total', 'Order total', 'number'),
       field('status', 'Order status', 'select', ['New', 'Processing', 'Ready for pickup', 'Fulfilled', 'Completed', 'Cancelled', 'Refunded', 'Returned']),
     ],
@@ -84,6 +92,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       { key: 'category', label: 'Category' },
       { key: 'price', label: 'Price' },
       { key: 'stock', label: 'Stock' },
+      { key: 'activity', label: 'Product status' },
       { key: 'visibility', label: 'Online status' },
     ],
     fields: [
@@ -94,6 +103,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('price', 'Price', 'number'),
       field('color', 'Colour (optional)'),
       field('images', 'Images', 'images'),
+      field('activity', 'Product status', 'select', ['Active', 'Inactive']),
       field('visibility', 'Online visibility', 'select', ['Visible', 'Hidden', 'Featured', 'Prescription required']),
     ],
     actions: [],

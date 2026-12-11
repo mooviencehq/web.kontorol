@@ -4,6 +4,7 @@ import type { Product, StockMovement, PaginatedQuery } from '@/types'
 export interface ProductListQuery extends PaginatedQuery {
   tenantId?: string
   branchId?: string
+  onlyActive?: boolean
 }
 
 export const productService = {

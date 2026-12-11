@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Area,
   AreaChart,
@@ -29,13 +29,16 @@ import {
   businessRoleLabels,
   canAccessSection,
   defaultSectionByRole,
+  getWorkspaceNavigation,
   isBusinessRole,
   sectionLabels,
 } from '../roles'
 import { WorkspaceSidebar } from './workspace-sidebar'
 import WorkspaceModuleView from './workspace-module-view'
+import { DashboardActionDialog, type SearchRecord } from './dashboard-action-dialog'
 import { dashboardService } from '@/services/dashboard.service'
 import { orderService } from '@/services/order.service'
+import { customerService, productService } from '@/services'
 import { tenantService } from '@/services/tenant.service'
 import { useAuthStore } from '@/store/auth.store'
 import { workspaceHome } from '@/features/auth/redirect'
@@ -62,6 +65,8 @@ type RecentOrder = {
 function listFrom(result: any): any[] {
   if (Array.isArray(result)) return result
   if (Array.isArray(result?.items)) return result.items
+  if (Array.isArray(result?.products)) return result.products
+  if (Array.isArray(result?.customers)) return result.customers
   if (Array.isArray(result?.data)) return result.data
   return []
 }
@@ -72,6 +77,36 @@ function money(value: number, currency = 'NGN') {
 
 function initials(value: string) {
   return value.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')
+}
+
+function DashboardHeader({
+  tenantName,
+  selectedBranchName,
+  activeSection,
+  userInitials,
+  onOpenMenu,
+  onOpenDialog,
+}: {
+  tenantName: string
+  selectedBranchName: string
+  activeSection: string
+  userInitials: string
+  onOpenMenu: () => void
+  onOpenDialog: (dialog: string) => void
+}) {
+  return (
+    <header className="dash-header">
+      <button className="mobile-menu" type="button" aria-label="Open menu" onClick={onOpenMenu}><Menu size={20} /></button>
+      <div className="breadcrumb"><span>{tenantName}</span><span>/</span><span>{selectedBranchName}</span><span>/</span><b>{activeSection}</b></div>
+      <div className="header-actions">
+        <button className="search-trigger" type="button" aria-haspopup="dialog" onClick={() => onOpenDialog('Search')}><Search size={16} /><span>Search</span></button>
+        <div className="header-divider" />
+        <button className="icon-button" type="button" aria-label="Open notifications" aria-haspopup="dialog" onClick={() => onOpenDialog('Notifications')}><Bell size={18} /></button>
+        <div className="header-divider" />
+        <button className="header-avatar" type="button" aria-label="Open profile" aria-haspopup="dialog" onClick={() => onOpenDialog('Your profile')}>{userInitials || 'U'}</button>
+      </div>
+    </header>
+  )
 }
 
 export default function DashboardView({
@@ -94,6 +129,11 @@ export default function DashboardView({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [period, setPeriod] = useState('This week')
+  const [headerDialog, setHeaderDialog] = useState<string | null>(null)
+  const [searchRecords, setSearchRecords] = useState<SearchRecord[]>([])
+  const [isLoadingSearch, setIsLoadingSearch] = useState(false)
+  const [searchError, setSearchError] = useState('')
+  const searchRequestId = useRef(0)
 
   useEffect(() => {
     if (!user) return
@@ -190,6 +230,67 @@ export default function DashboardView({
     router.push(`${basePath}/${target}${selectedBranch ? `?branch=${encodeURIComponent(selectedBranch)}` : ''}`)
   }
 
+  function closeHeaderDialog() {
+    searchRequestId.current += 1
+    setHeaderDialog(null)
+    setIsLoadingSearch(false)
+  }
+
+  async function openHeaderDialog(dialog: string) {
+    setHeaderDialog(dialog)
+    if (dialog !== 'Search' || !role || !user?.tenantId) return
+
+    const requestId = ++searchRequestId.current
+    const sectionRecords = getWorkspaceNavigation(role).flatMap((group) => group.items.map((item) => ({
+      title: item.label,
+      detail: `Open ${item.label}`,
+      section: item.section,
+    })))
+    const orderRecords = orders.map((order) => ({
+      title: order.id,
+      detail: `${order.customer} · ${order.product || 'Recent order'}`,
+      section: 'orders',
+    }))
+    const stockRecords = lowStock.map((product: any) => ({
+      title: String(product.name || product.productName || product.sku || 'Product'),
+      detail: `${Number(product.stockQty ?? product.quantity ?? 0)} in stock · ${product.sku || product.barcode || ''}`,
+      section: 'products',
+    }))
+    setSearchRecords([...sectionRecords, ...orderRecords, ...stockRecords])
+    setSearchError('')
+    setIsLoadingSearch(true)
+
+    const [productsResult, customersResult] = await Promise.allSettled([
+      productService.list({ limit: 100, tenantId: user.tenantId, branchId: selectedBranch || undefined, onlyActive: true }),
+      customerService.list({ limit: 100, branchId: selectedBranch || undefined, status: 'active' }),
+    ])
+    if (requestId !== searchRequestId.current) return
+
+    const liveRecords = [...sectionRecords, ...orderRecords, ...stockRecords]
+    const failures: string[] = []
+    if (productsResult.status === 'fulfilled') {
+      liveRecords.push(...listFrom(productsResult.value).map((product: any) => ({
+        title: String(product.name || product.sku || 'Product'),
+        detail: `${product.sku || product.barcode || 'Product'} · ${money(Number(product.sellingPrice ?? 0))}`,
+        section: 'products',
+      })))
+    } else {
+      failures.push('Products could not be searched.')
+    }
+    if (customersResult.status === 'fulfilled') {
+      liveRecords.push(...listFrom(customersResult.value).map((customer: any) => ({
+        title: String(customer.name || [customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.email || 'Customer'),
+        detail: String(customer.email || customer.phone || 'Active customer'),
+        section: 'customers',
+      })))
+    } else {
+      failures.push('Customers could not be searched.')
+    }
+    setSearchRecords(liveRecords)
+    setSearchError(failures.join(' '))
+    setIsLoadingSearch(false)
+  }
+
   if (!role || !user?.tenantSlug || user.tenantSlug !== tenantSlug) {
     return <main className="dashboard-shell"><div className="dash-content">Loading your authorized workspace…</div></main>
   }
@@ -200,29 +301,45 @@ export default function DashboardView({
 
   if (section !== 'overview') {
     return (
-      <main className="dashboard-shell">
-        <WorkspaceSidebar
-          basePath={basePath}
-          isOpen={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          onOpenDialog={() => router.push('/auth/profile')}
+      <>
+        <main className="dashboard-shell">
+          <WorkspaceSidebar
+            basePath={basePath}
+            isOpen={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
+            role={role}
+            selectedBranch={selectedBranch}
+            section={section}
+            tenantSlug={tenantSlug}
+            tenantName={tenantName}
+          />
+          <section className="dash-main">
+            <DashboardHeader
+              tenantName={tenantName}
+              selectedBranchName={selectedBranchName}
+              activeSection={activeSection}
+              userInitials={initials(`${user.firstName || ''} ${user.lastName || ''}`)}
+              onOpenMenu={() => setSidebarOpen(true)}
+              onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
+            />
+            <div className="dash-content">
+              <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranch} branchId={selectedBranch || undefined} />
+            </div>
+          </section>
+        </main>
+        <DashboardActionDialog
+          branch={selectedBranchName}
+          dialog={headerDialog}
+          onClose={closeHeaderDialog}
+          onNavigate={navigateTo}
+          records={searchRecords}
+          isLoadingSearch={isLoadingSearch}
+          searchError={searchError}
           role={role}
-          selectedBranch={selectedBranch}
-          section={section}
-          tenantSlug={tenantSlug}
           tenantName={tenantName}
         />
-        <section className="dash-main">
-          <header className="dash-header">
-            <button className="mobile-menu" aria-label="Open menu" onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>
-            <div className="breadcrumb"><span>{tenantName}</span><span>/</span><span>{selectedBranchName}</span><span>/</span><b>{activeSection}</b></div>
-            <Link className="header-avatar" href="/auth/profile" aria-label="Open profile">{initials(`${user.firstName || ''} ${user.lastName || ''}`) || 'U'}</Link>
-          </header>
-          <div className="dash-content">
-            <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranch} branchId={selectedBranch || undefined} />
-          </div>
-        </section>
-      </main>
+      </>
     )
   }
 
@@ -234,12 +351,13 @@ export default function DashboardView({
   }).toUpperCase()
 
   return (
+    <>
     <main className={`dashboard-shell ${role === 'auditor' ? 'auditor-dashboard' : ''}`}>
       <WorkspaceSidebar
         basePath={basePath}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        onOpenDialog={() => router.push('/auth/profile')}
+        onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
         role={role}
         selectedBranch={selectedBranch}
         section={section}
@@ -247,19 +365,14 @@ export default function DashboardView({
         tenantName={tenantName}
       />
       <section className="dash-main">
-        <header className="dash-header">
-          <button className="mobile-menu" aria-label="Open menu" onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>
-          <div className="breadcrumb"><span>{tenantName}</span><span>/</span><span>{selectedBranchName}</span><span>/</span><b>Overview</b></div>
-          <div className="header-actions">
-            <button className="search-trigger" onClick={() => navigateTo('products')}><Search size={16} /><span>Search products</span></button>
-            <div className="header-divider" />
-            <Link className="icon-button" href="/auth/security" aria-label="Security and sessions"><Bell size={18} /></Link>
-            <div className="header-divider" />
-            <Link className="header-avatar" href="/auth/profile" aria-label="Open profile">
-              {initials(`${user.firstName || ''} ${user.lastName || ''}`) || 'U'}
-            </Link>
-          </div>
-        </header>
+        <DashboardHeader
+          tenantName={tenantName}
+          selectedBranchName={selectedBranchName}
+          activeSection="Overview"
+          userInitials={initials(`${user.firstName || ''} ${user.lastName || ''}`)}
+          onOpenMenu={() => setSidebarOpen(true)}
+          onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
+        />
         <div className="dash-content">
           <div className="dash-page-heading">
             <div>
@@ -348,5 +461,17 @@ export default function DashboardView({
         </div>
       </section>
     </main>
+    <DashboardActionDialog
+      branch={selectedBranchName}
+      dialog={headerDialog}
+      onClose={closeHeaderDialog}
+      onNavigate={navigateTo}
+      records={searchRecords}
+      isLoadingSearch={isLoadingSearch}
+      searchError={searchError}
+      role={role}
+      tenantName={tenantName}
+    />
+    </>
   )
 }

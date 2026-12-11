@@ -1,13 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { AlertTriangle, ArrowDownToLine, ArrowRight, CheckCircle2, CloudUpload, CreditCard, DollarSign, Ellipsis, Eye, Pencil, Plus, Printer, RefreshCw, Search, ShoppingCart, Trash2, Wifi, WifiOff, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { AlertTriangle, ArrowDownToLine, ArrowRight, CheckCircle2, CloudUpload, CreditCard, DollarSign, Ellipsis, Eye, Minus, Pencil, Plus, Printer, RefreshCw, Search, ShoppingCart, Trash2, Wifi, WifiOff, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { workspaceModules, type ModuleConfig, type ModuleField, type ModuleRecord } from '../mock-module-data'
 import { useAuthStore } from '@/store/auth.store'
 import { offlinePosService, type OfflineCatalog, type OfflineSaleDraft } from '@/services/offline-pos.service'
 import { productService } from '@/services/product.service'
-import { paymentService, posService, onlineStoreService } from '@/services'
+import { customerService, orderService, paymentService, posService, onlineStoreService } from '@/services'
 import {
   executeModuleAction,
   fetchModuleRows,
@@ -19,8 +20,11 @@ import {
 import { platformAdminService } from '@/services/platform-admin.service'
 import { storageService } from '@/services/storage.service'
 import type { BusinessRole } from '../roles'
+import OrderPosWorkspace from './order-pos-workspace'
+import type { Customer, Product } from '@/types'
 
 type ModuleRow = ModuleRecord & ModuleRowData & { _rowId: string }
+type OrderDraftLine = { product: Product; quantity: number }
 type DialogState =
   | { kind: 'create' }
   | { kind: 'edit' | 'view' | 'delete'; row: ModuleRow }
@@ -46,6 +50,28 @@ function createRows(records: readonly ModuleRowData[]): ModuleRow[] {
 
 function createFormValues(fields: readonly ModuleField[], record?: ModuleRecord) {
   return Object.fromEntries(fields.map((item) => [item.key, record?.[item.key] ?? '']))
+}
+
+function recordsFromResult<T>(result: unknown, collectionKeys: string[]): T[] {
+  if (Array.isArray(result)) return result as T[]
+  if (result && typeof result === 'object') {
+    const record = result as Record<string, unknown>
+    for (const key of collectionKeys) {
+      if (Array.isArray(record[key])) return record[key] as T[]
+    }
+  }
+  throw new Error('The server returned an unexpected list response.')
+}
+
+function isActiveOrderProduct(product: Product): boolean {
+  return product.isActive === true && product.active !== false
+}
+
+function customerName(customer: Customer): string {
+  return customer.name?.trim()
+    || [customer.firstName, customer.lastName].filter(Boolean).join(' ').trim()
+    || customer.email
+    || 'Customer'
 }
 
 function getFieldValue(value: string, field: ModuleField) {
@@ -195,9 +221,11 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
 }
 
 function getCrudFormFields(config: ModuleConfig, section: string, kind: 'create' | 'edit') {
-  if (kind === 'create') return config.fields
+  if (kind === 'create') {
+    return section === 'orders' ? config.fields.filter((item) => item.key === 'channel') : config.fields
+  }
   const excludedFields: Record<string, string[]> = {
-    orders: ['status'],
+    orders: ['order', 'status', 'items', 'total'],
     suppliers: ['balance'],
     purchases: ['status'],
     finance: ['type'],
@@ -272,7 +300,6 @@ function OfflinePosWorkspace({
   const [giftCardRef, setGiftCardRef] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
   const [showReceipt, setShowReceipt] = useState(false)
-  const [cashDrawerNotice, setCashDrawerNotice] = useState('')
   const [paystackPayment, setPaystackPayment] = useState<{ authorizationUrl: string; reference: string } | null>(null)
   const syncing = useRef(false)
 
@@ -381,11 +408,6 @@ function OfflinePosWorkspace({
       void scanBarcode()
     }
   }
-
-  const openCashDrawer = useCallback(() => {
-    setCashDrawerNotice('Cash drawer opened.')
-    setTimeout(() => setCashDrawerNotice(''), 3000)
-  }, [])
 
   const initializePaystack = useCallback(async () => {
     if (!customerEmail) {
@@ -678,6 +700,16 @@ function OfflinePosWorkspace({
           </span>
         </div>
         <div className="pos-tools-row">
+          <label className="pos-product-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search products by name, SKU or barcode"
+              placeholder="Search products…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
           <div className="pos-barcode-field">
             <input
               type="text"
@@ -702,13 +734,6 @@ function OfflinePosWorkspace({
         </div>
       </div>
 
-      <button type="button" className="cash-drawer-button" onClick={() => void openCashDrawer()}>
-        <CreditCard size={16} /> Open cash drawer
-      </button>
-      {cashDrawerNotice && (
-        <span className="cash-drawer-notice">{cashDrawerNotice}</span>
-      )}
-
       <div className="pos-columns">
         <div className="pos-product-grid">
           <div className="product-grid-header">
@@ -716,7 +741,7 @@ function OfflinePosWorkspace({
             <div>Price</div>
             <div>Stock</div>
           </div>
-          {catalog?.products.map((product) => (
+          {visibleProducts.map((product) => (
             <div
               key={product.id}
               className="product-grid-row pos-product-row"
@@ -744,8 +769,10 @@ function OfflinePosWorkspace({
               <div className="product-stock">{product.stockQty ?? 0} in stock</div>
             </div>
           ))}
-          {catalog && catalog.products.length === 0 && (
-            <div className="panel-empty">This outlet has no products yet.</div>
+          {catalog && visibleProducts.length === 0 && (
+            <div className="panel-empty">
+              {search ? 'No products match your search.' : 'This outlet has no products yet.'}
+            </div>
           )}
         </div>
 
@@ -755,7 +782,22 @@ function OfflinePosWorkspace({
             <div className="pos-cart-total">₦{cartTotal.toLocaleString('en-NG')}</div>
           </div>
           {Object.keys(cart).length === 0 ? (
-            <div className="panel-empty">Scan or tap a product to add it to the cart.</div>
+            <>
+              <div className="panel-empty">Scan or tap a product to add it to the cart.</div>
+              <div className="pos-cart-actions">
+                <button type="button" className="paystack-button" disabled>
+                  <CreditCard size={14} /> Paystack card — {money(0)}
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  disabled
+                >
+                  <DollarSign size={14} /> Complete sale (cash)
+                </button>
+              </div>
+            </>
           ) : (
             <>
               <div className="pos-cart-fields">
@@ -1011,8 +1053,18 @@ export default function WorkspaceModuleView({
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [formValues, setFormValues] = useState<Record<string, string>>({})
+  const [orderCustomers, setOrderCustomers] = useState<Customer[]>([])
+  const [orderProducts, setOrderProducts] = useState<Product[]>([])
+  const [selectedOrderCustomerId, setSelectedOrderCustomerId] = useState('')
+  const [orderProductQuery, setOrderProductQuery] = useState('')
+  const [isOrderProductPickerOpen, setIsOrderProductPickerOpen] = useState(false)
+  const [orderLines, setOrderLines] = useState<OrderDraftLine[]>([])
+  const [isLoadingOrderOptions, setIsLoadingOrderOptions] = useState(false)
+  const [orderOptionsError, setOrderOptionsError] = useState('')
+  const orderOptionsRequestId = useRef(0)
   const [toast, setToast] = useState('')
   const [dynamicOptions, setDynamicOptions] = useState<{ categories: { value: string; label: string }[]; tenants: { value: string; label: string }[]; products: { value: string; label: string }[] }>({ categories: [], tenants: [], products: [] })
   const [storefrontProducts, setStorefrontProducts] = useState<any[]>([])
@@ -1114,10 +1166,90 @@ export default function WorkspaceModuleView({
   const attentionCount = chartColumn
     ? rows.filter((row) => /low|out|pending|awaiting|overdue|damaged|expired|failed|draft|new|processing/i.test(row[chartColumn.key] ?? '')).length
     : 0
+  const matchingOrderProducts = useMemo(() => {
+    const query = orderProductQuery.trim().toLowerCase()
+    return orderProducts
+      .filter((product) => !query || [product.name, product.sku, product.barcode]
+        .some((value) => value?.toLowerCase().includes(query)))
+      .slice(0, 8)
+  }, [orderProductQuery, orderProducts])
+  const orderSubtotal = useMemo(
+    () => orderLines.reduce((sum, line) => sum + Number(line.product.sellingPrice ?? 0) * line.quantity, 0),
+    [orderLines],
+  )
+
+  function toggleRowMenu(event: MouseEvent<HTMLButtonElement>, rowId: string, itemCount: number) {
+    if (openMenuId === rowId) {
+      setOpenMenuId(null)
+      return
+    }
+
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const menuWidth = 145
+    const menuHeight = itemCount * 32 + 8
+    const top = bounds.bottom + menuHeight <= window.innerHeight - 8
+      ? bounds.bottom + 4
+      : Math.max(8, bounds.top - menuHeight - 4)
+    const left = Math.max(8, Math.min(bounds.right - menuWidth, window.innerWidth - menuWidth - 8))
+    setMenuPosition({ top, left })
+    setOpenMenuId(rowId)
+  }
 
   function openCreateDialog() {
-    setFormValues(createFormValues(getCrudFormFields(config, section, 'create')))
+    setFormValues({
+      ...createFormValues(getCrudFormFields(config, section, 'create')),
+      ...(section === 'products' ? { activity: 'Active' } : {}),
+    })
     setDialog({ kind: 'create' })
+    if (section === 'orders') {
+      setOrderCustomers([])
+      setOrderProducts([])
+      setSelectedOrderCustomerId('')
+      setOrderProductQuery('')
+      setIsOrderProductPickerOpen(false)
+      setOrderLines([])
+      setOrderOptionsError('')
+      setIsLoadingOrderOptions(true)
+      const requestId = ++orderOptionsRequestId.current
+      void Promise.all([
+        customerService.list({ limit: 100, status: 'active', branchId: queryContext.branchId }),
+        productService.list({ limit: 100, branchId: queryContext.branchId, tenantId: queryContext.tenantId, onlyActive: true }),
+      ])
+        .then(([customerResult, productResult]) => {
+          if (requestId !== orderOptionsRequestId.current) return
+          const customers = recordsFromResult<Customer>(customerResult, ['items', 'customers'])
+          const products = recordsFromResult<Product>(productResult, ['products', 'items'])
+          setOrderCustomers(customers.filter((customer) => !customer.status || customer.status.toLowerCase() === 'active'))
+          setOrderProducts(products.filter(isActiveOrderProduct))
+        })
+        .catch((error: unknown) => {
+          if (requestId === orderOptionsRequestId.current) setOrderOptionsError(errorMessage(error))
+        })
+        .finally(() => {
+          if (requestId === orderOptionsRequestId.current) setIsLoadingOrderOptions(false)
+        })
+    }
+  }
+
+  function addOrderProduct(product: Product) {
+    setOrderLines((current) => {
+      const existing = current.find((line) => line.product.id === product.id)
+      if (existing) {
+        return current.map((line) => line.product.id === product.id
+          ? { ...line, quantity: line.quantity + 1 }
+          : line)
+      }
+      return [...current, { product, quantity: 1 }]
+    })
+    setOrderProductQuery('')
+    setIsOrderProductPickerOpen(false)
+  }
+
+  function updateOrderLineQuantity(productId: string, quantity: number) {
+    if (!Number.isInteger(quantity) || quantity < 1) return
+    setOrderLines((current) => current.map((line) => line.product.id === productId
+      ? { ...line, quantity }
+      : line))
   }
 
   function openActionDialog(action: string) {
@@ -1171,8 +1303,22 @@ export default function WorkspaceModuleView({
 
     try {
       if (dialog.kind === 'create') {
-        if (!crud?.create) throw new Error('Creating records is not supported by this module API.')
-        await crud.create(formValues)
+        if (section === 'orders') {
+          if (isLoadingOrderOptions) throw new Error('Wait for the customer and product lists to finish loading.')
+          if (orderOptionsError) throw new Error(orderOptionsError)
+          if (!orderLines.length) throw new Error('Add at least one product to the order.')
+          const customer = orderCustomers.find((item) => item.id === selectedOrderCustomerId)
+          await orderService.create({
+            customerId: customer?.id,
+            customerName: customer ? customerName(customer) : 'Walk-in customer',
+            channel: formValues.channel,
+            branchId: queryContext.branchId,
+            items: orderLines.map(({ product, quantity }) => ({ productId: product.id, quantity })),
+          })
+        } else {
+          if (!crud?.create) throw new Error('Creating records is not supported by this module API.')
+          await crud.create(formValues)
+        }
         await refreshRows()
         setToast(`${config.title} record created.`)
       } else if (dialog.kind === 'edit') {
@@ -1261,14 +1407,14 @@ export default function WorkspaceModuleView({
           <p>{config.description}</p>
         </div>
         <div className="workspace-module-actions">
-          {!readOnly && config.actions
+          {!readOnly && section !== 'pos' && config.actions
             .filter((action) => !(section === 'pos' && action === 'Cash drawer reconciliation' && branchId))
             .map((action) => (
             <button className="outline-button" type="button" key={action} onClick={() => openActionDialog(action)}>
               {action}
             </button>
           ))}
-          {!readOnly && crud?.create && (
+          {!readOnly && section !== 'pos' && crud?.create && (
             <button className="primary-button" type="button" onClick={openCreateDialog}>
               <Plus size={15} /> {config.createLabel}
             </button>
@@ -1276,9 +1422,8 @@ export default function WorkspaceModuleView({
         </div>
       </div>
 
-      {section === 'pos' && (
-          <OfflinePosWorkspace
-            tenantId={queryContext.tenantId}
+      {section === 'pos' && canRecord && (
+          <OrderPosWorkspace
             branchId={branchId}
             branchName={branch}
             canRecord={canRecord}
@@ -1369,21 +1514,32 @@ export default function WorkspaceModuleView({
                         type="button"
                         aria-label={`Actions for ${row[config.columns[0]?.key] ?? config.title}`}
                         aria-expanded={openMenuId === row._rowId}
-                        onClick={() => setOpenMenuId(openMenuId === row._rowId ? null : row._rowId)}
+                        onClick={(event) => toggleRowMenu(event, row._rowId, 1 + (!readOnly ? rowActions.length + Number(Boolean(crud?.update && row._backendId)) + Number(Boolean(crud?.remove && row._backendId)) : 0))}
                       >
                         <Ellipsis size={18} />
                       </button>
-                      {openMenuId === row._rowId && (
-                        <div className="row-menu">
-                          <button type="button" onClick={() => openRowDialog('view', row)}><Eye size={13} /> View details</button>
+                      {openMenuId === row._rowId && menuPosition && typeof document !== 'undefined' && createPortal(
+                        <div
+                          className="row-menu"
+                          role="menu"
+                          style={{
+                            position: 'fixed',
+                            top: menuPosition.top,
+                            left: menuPosition.left,
+                            right: 'auto',
+                            zIndex: 60,
+                          }}
+                        >
+                          <button type="button" role="menuitem" onClick={() => openRowDialog('view', row)}><Eye size={13} /> View details</button>
                           {!readOnly && <>
                             {rowActions.map((action) => (
-                              <button type="button" key={action} onClick={() => openRowAction(action, row)}>{action}</button>
+                              <button type="button" role="menuitem" key={action} onClick={() => openRowAction(action, row)}>{action}</button>
                             ))}
-                            {crud?.update && row._backendId && <button type="button" onClick={() => openRowDialog('edit', row)}><Pencil size={13} /> Edit</button>}
-                            {crud?.remove && row._backendId && <button className="danger-option" type="button" onClick={() => openRowDialog('delete', row)}><Trash2 size={13} /> Delete</button>}
+                            {crud?.update && row._backendId && <button type="button" role="menuitem" onClick={() => openRowDialog('edit', row)}><Pencil size={13} /> Edit</button>}
+                            {crud?.remove && row._backendId && <button className="danger-option" type="button" role="menuitem" onClick={() => openRowDialog('delete', row)}><Trash2 size={13} /> Delete</button>}
                           </>}
-                        </div>
+                        </div>,
+                        document.body,
                       )}
                       {!hasActions && <span className="sr-only">No supported actions</span>}
                     </td>
@@ -1456,6 +1612,97 @@ export default function WorkspaceModuleView({
                     : 'Enter details to save this record through the backend.'}</p>
                 <form onSubmit={handleSubmit}>
                   {!isExportDialog && (dialog.kind !== 'action' || Object.keys(formValues).length > 0) && (
+                    <>
+                    {section === 'orders' && dialog.kind === 'create' && (
+                      <div className="order-create-fields">
+                        <label>
+                          <span>Customer</span>
+                          <select
+                            value={selectedOrderCustomerId}
+                            onChange={(event) => setSelectedOrderCustomerId(event.target.value)}
+                            disabled={isLoadingOrderOptions || Boolean(orderOptionsError)}
+                          >
+                            <option value="">Walk-in customer</option>
+                            {orderCustomers.map((customer) => (
+                              <option key={customer.id} value={customer.id}>{customerName(customer)}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="order-product-picker">
+                          <label htmlFor="order-product-search">Products</label>
+                          <input
+                            id="order-product-search"
+                            type="search"
+                            autoComplete="off"
+                            placeholder="Search products by name, SKU, or barcode"
+                            value={orderProductQuery}
+                            disabled={isLoadingOrderOptions || Boolean(orderOptionsError)}
+                            aria-expanded={isOrderProductPickerOpen}
+                            aria-controls="order-product-options"
+                            onFocus={() => setIsOrderProductPickerOpen(true)}
+                            onChange={(event) => {
+                              setOrderProductQuery(event.target.value)
+                              setIsOrderProductPickerOpen(true)
+                            }}
+                          />
+                          {isOrderProductPickerOpen && !isLoadingOrderOptions && !orderOptionsError && (
+                            <div id="order-product-options" className="order-product-options" role="listbox">
+                              {matchingOrderProducts.map((product) => (
+                                <button
+                                  key={product.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={false}
+                                  onMouseDown={(event) => event.preventDefault()}
+                                  onClick={() => addOrderProduct(product)}
+                                >
+                                  <span>
+                                    <strong>{product.name}</strong>
+                                    <small>{product.sku || 'No SKU'} · {Number(product.stockQty ?? product.quantity ?? 0)} in stock</small>
+                                  </span>
+                                  <span>₦{Number(product.sellingPrice ?? 0).toLocaleString('en-NG')}</span>
+                                </button>
+                              ))}
+                              {matchingOrderProducts.length === 0 && (
+                                <p>{orderProductQuery ? 'No matching active products.' : 'No active products available.'}</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        {orderLines.length > 0 && (
+                          <div className="order-draft-lines">
+                            {orderLines.map(({ product, quantity }) => (
+                              <div className="order-draft-line" key={product.id}>
+                                <div className="order-draft-product">
+                                  <strong>{product.name}</strong>
+                                  <small>₦{Number(product.sellingPrice ?? 0).toLocaleString('en-NG')} each</small>
+                                </div>
+                                <div className="order-draft-quantity">
+                                  <button type="button" aria-label={`Decrease ${product.name} quantity`} disabled={quantity <= 1} onClick={() => updateOrderLineQuantity(product.id, quantity - 1)}><Minus size={13} /></button>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    aria-label={`${product.name} quantity`}
+                                    value={quantity}
+                                    onChange={(event) => updateOrderLineQuantity(product.id, Number(event.target.value))}
+                                  />
+                                  <button type="button" aria-label={`Increase ${product.name} quantity`} onClick={() => updateOrderLineQuantity(product.id, quantity + 1)}><Plus size={13} /></button>
+                                </div>
+                                <strong>₦{(Number(product.sellingPrice ?? 0) * quantity).toLocaleString('en-NG')}</strong>
+                                <button className="order-draft-remove" type="button" aria-label={`Remove ${product.name}`} onClick={() => setOrderLines((current) => current.filter((line) => line.product.id !== product.id))}><X size={14} /></button>
+                              </div>
+                            ))}
+                            <div className="order-draft-subtotal">
+                              <span>Subtotal</span>
+                              <strong>₦{orderSubtotal.toLocaleString('en-NG')}</strong>
+                            </div>
+                          </div>
+                        )}
+                        {isLoadingOrderOptions && <p className="order-options-notice">Loading customers and products…</p>}
+                        {orderOptionsError && <p className="order-options-error" role="alert">{orderOptionsError}</p>}
+                        <p className="order-options-notice">Order number is generated automatically. New orders start as active.</p>
+                      </div>
+                    )}
                     <div className="workspace-form-grid">
                       {(dialog.kind === 'action'
                         ? getActionFormFields(config, section, dialog.action, Boolean(dialog.row))
@@ -1590,6 +1837,7 @@ export default function WorkspaceModuleView({
                         </label>
                       ))}
                     </div>
+                    </>
                   )}
                   {section === 'online-store' && dialog?.kind === 'action' && dialog.action === 'Configure storefront' && (
                     <div style={{ marginTop: 16 }}>
@@ -1619,7 +1867,7 @@ export default function WorkspaceModuleView({
                   )}
                   <div className="dialog-actions">
                     <button className="outline-button" type="button" disabled={isSaving} onClick={() => setDialog(null)}>Cancel</button>
-                    <button className="primary-button" type="submit" disabled={isSaving}>
+                    <button className="primary-button" type="submit" disabled={isSaving || (section === 'orders' && dialog?.kind === 'create' && (isLoadingOrderOptions || Boolean(orderOptionsError) || orderLines.length === 0))}>
                       {isSaving ? 'Saving…' : isExportDialog ? 'Download CSV' : dialog.kind === 'edit' ? 'Save changes' : dialog.kind === 'action' ? Object.keys(formValues).length ? 'Apply changes' : 'Confirm' : 'Save record'} <ArrowRight size={14} />
                     </button>
                   </div>

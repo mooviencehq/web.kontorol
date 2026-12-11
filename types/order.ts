@@ -6,6 +6,15 @@ export interface OrderItem {
   unitPrice: number
   discount?: number
   total?: number
+  sku?: string
+}
+
+export interface OrderItemInput {
+  productId?: string
+  sku?: string
+  quantity: number
+  unitPrice?: number
+  discount?: number
 }
 
 export interface Order {
@@ -24,6 +33,8 @@ export interface Order {
   status?: string
   paymentStatus?: string
   paymentMethod?: string
+  paymentReference?: string
+  deliveryFee?: number
   notes?: string
   createdAt?: string
   updatedAt?: string

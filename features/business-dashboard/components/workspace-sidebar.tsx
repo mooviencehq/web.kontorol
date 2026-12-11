@@ -44,6 +44,7 @@ export function WorkspaceSidebar({
   const contextQuery = selectedBranch ? `?branch=${encodeURIComponent(selectedBranch)}` : ''
   const [branches, setBranches] = useState<Branch[]>([])
   const activeBranchName = branches.find((branch) => branch.id === selectedBranch || branch.name === selectedBranch)?.name
+  const profileMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const tenantId = authUser?.tenantId
@@ -81,6 +82,9 @@ export function WorkspaceSidebar({
       }
       if (branchMenuRef.current && !branchMenuRef.current.contains(target)) {
         branchMenuRef.current.open = false
+      }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(target)) {
+        setProfileMenuOpen(false)
       }
     }
 
@@ -160,12 +164,12 @@ export function WorkspaceSidebar({
           <Link href="/auth/security" className="sidebar-security-link">
             <ShieldCheck size={14} /> Security &amp; sessions
           </Link>
-          <div className="sidebar-profile" style={{ position: 'relative' }}>
+          <div className="sidebar-profile" ref={profileMenuRef}>
             <div className="user-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</div>
             <div><b>{displayName}</b><small>{businessRoleLabels[role]}</small></div>
-            <button aria-label="Open profile menu" onClick={() => setProfileMenuOpen((open) => !open)}><Ellipsis size={19} /></button>
+            <button type="button" aria-label="Open profile menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Ellipsis size={19} /></button>
             {profileMenuOpen && (
-              <div className="row-menu" style={{ right: 0, top: 44, width: 260, padding: 8 }}>
+              <div className="row-menu sidebar-profile-menu">
                 <button type="button" onClick={() => { setProfileMenuOpen(false); onOpenDialog('Your profile') }}><User size={13} /> Profile</button>
                 <div style={{ fontSize: 11, color: '#6b7280', padding: '6px 8px', wordBreak: 'break-all' }}>
                   Store URL: /store/{tenantSlug}

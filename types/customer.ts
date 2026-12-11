@@ -12,6 +12,7 @@ export interface Customer {
   balance?: number
   totalPurchases?: number
   outstandingBalance?: number
+  status?: string
   createdAt?: string
   updatedAt?: string
 }

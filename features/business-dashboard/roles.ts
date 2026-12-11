@@ -101,7 +101,7 @@ export const workspaceNavigation: readonly WorkspaceNavigationGroup[] = [
   {
     label: 'BUSINESS',
     items: [
-      { label: 'Business settings', section: 'settings', icon: Settings, roles: ['business_owner'], href: '/settings/business' },
+      { label: 'Business settings', section: 'settings', icon: Settings, roles: ['business_owner'] },
     ],
   },
 ]

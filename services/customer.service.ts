@@ -3,6 +3,7 @@ import type { Customer, PaginatedQuery } from '@/types'
 
 export interface CustomerListQuery extends PaginatedQuery {
   branchId?: string
+  status?: string
 }
 
 export const customerService = {

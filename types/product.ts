@@ -13,6 +13,7 @@ export interface Product {
   sellingPrice?: number
   quantity?: number
   stockQty?: number
+  isActive?: boolean
   reorderLevel?: number
   reorderPoint?: number
   isOnlineVisible?: boolean

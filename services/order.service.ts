@@ -1,8 +1,14 @@
 import api from './api'
-import type { Order, PaginatedQuery } from '@/types'
+import type { Order, OrderItemInput, PaginatedQuery } from '@/types'
+
+export interface PosOrderCheckoutInput {
+  paymentMethod: 'cash' | 'bank_transfer' | 'card'
+  confirmedPayment: true
+  paymentReference?: string
+}
 
 export const orderService = {
-  list: async (params?: PaginatedQuery) => {
+  list: async (params?: PaginatedQuery & { branchId?: string }) => {
     const res = await api.get('/orders', { params })
     return res.data.data as Order[]
   },
@@ -10,7 +16,15 @@ export const orderService = {
     const res = await api.get(`/orders/${id}`)
     return res.data.data as Order
   },
-  create: async (payload: Partial<Order>) => {
+  posEligible: async (branchId: string) => {
+    const res = await api.get('/orders/pos-eligible', { params: { branchId } })
+    return res.data.data as Order[]
+  },
+  checkoutPosOrder: async (id: string, branchId: string, payload: PosOrderCheckoutInput) => {
+    const res = await api.post(`/orders/${id}/checkout`, payload, { params: { branchId } })
+    return res.data.data
+  },
+  create: async (payload: Omit<Partial<Order>, 'items'> & { items?: OrderItemInput[] }) => {
     const res = await api.post('/orders', payload)
     return res.data.data as Order
   },

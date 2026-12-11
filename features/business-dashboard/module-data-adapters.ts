@@ -66,12 +66,21 @@ function rowsWithIds(records: any[], map: (record: any) => Record<string, string
 const listParams = { limit: 100 }
 
 const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleRowData[]>> = {
-  pos: async () => rowsWithIds(asArray(await posService.list(listParams)), (r) => ({
+  pos: async (context) => rowsWithIds(asArray(await posService.list({
+    ...listParams,
+    ...(context?.branchId ? { branchId: context.branchId } : {}),
+  })), (r) => ({
     receipt: text(r.receiptNumber ?? r.receipt ?? r.reference),
+    createdAt: text(r.createdAt ?? r.date),
+    branch: text(r.branchName ?? r.branch?.name ?? r.outletName ?? r.outlet?.name),
+    cashier: text(r.cashierName ?? r.cashier?.name ?? r.cashier?.email),
     customer: text(r.customerName ?? r.customer?.name),
-    items: text(r.items),
+    items: text(r.items ?? r.products),
+    discount: money(r.discount),
+    tax: money(r.tax ?? r.taxAmount),
     total: money(r.total ?? r.amount),
     payment: text(r.paymentMethod ?? r.payment),
+    paymentStatus: text(r.paymentStatus),
     status: text(r.status),
   })),
   orders: async () => rowsWithIds(asArray(await orderService.list(listParams)), (r) => ({
@@ -97,6 +106,7 @@ const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleR
       categoryId: text(r.categoryId),
       price: money(r.sellingPrice ?? r.price),
       stock: text(r.stockQty ?? r.quantity ?? r.stock),
+      activity: r.isActive === false ? 'Inactive' : 'Active',
       visibility: r.isPrescriptionRequired
         ? 'Prescription required'
         : r.isFeatured
@@ -312,6 +322,19 @@ function numericValue(value?: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
+function parseManualOrderItems(value?: string) {
+  const entries = (value ?? '').split(/\n|,/).map((entry) => entry.trim()).filter(Boolean)
+  if (!entries.length) throw new Error('Add at least one order item using SKU:quantity, one per line.')
+
+  return entries.map((entry) => {
+    const match = entry.match(/^(.+?)\s*:\s*(\d+)$/)
+    if (!match || Number(match[2]) < 1) {
+      throw new Error(`Invalid order item "${entry}". Use SKU:quantity, for example E2ETW-001:2.`)
+    }
+    return { sku: match[1].trim(), quantity: Number(match[2]) }
+  })
+}
+
 function mapTeamRole(value: string): string {
   const roleByLabel: Record<string, string> = {
     'Business owner': 'business_owner',
@@ -339,6 +362,7 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
           description: v.description,
           categoryId: v.categoryId,
           sellingPrice: numericValue(v.price),
+          isActive: v.activity !== 'Inactive',
           images: imageList(v),
           attributes: v.color ? { color: v.color } : {},
           isOnlineVisible: v.visibility !== 'Hidden',
@@ -354,6 +378,7 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
           description: v.description,
           categoryId: v.categoryId,
           sellingPrice: numericValue(v.price),
+          isActive: v.activity !== 'Inactive',
           images: imageList(v),
           attributes: v.color ? { color: v.color } : {},
           isOnlineVisible: v.visibility !== 'Hidden',
@@ -398,14 +423,12 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
     case 'orders':
       return {
         create: (v) => orderService.create({
-          orderNumber: v.order,
           customerName: v.customer,
           channel: v.channel,
-          total: numericValue(v.total),
-          status: v.status,
+          branchId: context?.branchId,
+          items: parseManualOrderItems(v.items),
         }),
         update: (id, v) => orderService.update(id, {
-          orderNumber: v.order,
           customerName: v.customer,
           channel: v.channel,
           total: numericValue(v.total),
