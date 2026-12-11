@@ -39,6 +39,22 @@ export const productService = {
     const res = await api.get('/products/categories')
     return res.data.data as string[]
   },
+  brands: async () => {
+    const res = await api.get('/products/brands')
+    return res.data.data as any
+  },
+  units: async () => {
+    const res = await api.get('/products/units')
+    return res.data.data as any
+  },
+  createBrand: async (payload: { name: string; slug?: string; description?: string; logoUrl?: string; website?: string }) => {
+    const res = await api.post('/products/brands', payload)
+    return res.data.data
+  },
+  createUnit: async (payload: { name: string; abbreviation: string; type?: string; conversionFactor?: number }) => {
+    const res = await api.post('/products/units', payload)
+    return res.data.data
+  },
   stockIn: async (id: string, payload: { quantity: number; notes?: string; branchId?: string; tenantId?: string }) => {
     const res = await api.post(`/products/${id}/stock-in`, payload)
     return res.data.data as StockMovement

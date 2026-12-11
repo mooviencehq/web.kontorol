@@ -16,6 +16,7 @@ import {
   teamService,
   platformAdminService,
 } from '@/services'
+import * as QRCode from 'qrcode'
 
 export type ModuleRowData = Record<string, string> & { _backendId: string }
 
@@ -353,38 +354,67 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
   switch (section) {
     case 'products':
       const imageList = (v: Record<string, string>) => (v.images ?? '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean)
+      const parseJsonField = (value: string, label: string) => {
+        if (!value?.trim()) return undefined
+        try { return JSON.parse(value) } catch { throw new Error(`${label} must be valid JSON.`) }
+      }
       return {
         create: (v) => productService.create({
           tenantId: context?.tenantId,
           branchId: context?.branchId,
           name: v.name,
           sku: v.sku,
+          barcode: v.barcode,
           description: v.description,
           categoryId: v.categoryId,
+          brandId: v.brandId,
+          unitId: v.unitId,
+          costPrice: numericValue(v.costPrice),
           sellingPrice: numericValue(v.price),
+          quantity: numericValue(v.stockQty),
+          stockQty: numericValue(v.stockQty),
+          reorderPoint: numericValue(v.reorderPoint),
+          maxStockQty: numericValue(v.maxStockQty),
+          batchNumber: v.batchNumber,
+          expiryDate: v.expiryDate,
+          serialNumber: v.serialNumber,
           isActive: v.activity !== 'Inactive',
           images: imageList(v),
           attributes: v.color ? { color: v.color } : {},
-          isOnlineVisible: v.visibility !== 'Hidden',
-          isFeatured: v.visibility === 'Featured',
-          isPrescriptionRequired: v.visibility === 'Prescription required',
-          isOnlinePurchasable: true,
+          isOnlineVisible: v.isOnlineVisible !== 'No',
+          isFeatured: v.isFeatured === 'Yes',
+          isPrescriptionRequired: v.isPrescriptionRequired === 'Yes',
+          isOnlinePurchasable: v.isOnlinePurchasable !== 'No',
+          variants: parseJsonField(v.variants, 'Variants'),
+          bundles: parseJsonField(v.bundles, 'Bundles'),
         }),
         update: (id, v) => productService.update(id, {
           tenantId: context?.tenantId,
           branchId: context?.branchId,
           name: v.name,
           sku: v.sku,
+          barcode: v.barcode,
           description: v.description,
           categoryId: v.categoryId,
+          brandId: v.brandId,
+          unitId: v.unitId,
+          costPrice: numericValue(v.costPrice),
           sellingPrice: numericValue(v.price),
+          stockQty: numericValue(v.stockQty),
+          reorderPoint: numericValue(v.reorderPoint),
+          maxStockQty: numericValue(v.maxStockQty),
+          batchNumber: v.batchNumber,
+          expiryDate: v.expiryDate,
+          serialNumber: v.serialNumber,
           isActive: v.activity !== 'Inactive',
           images: imageList(v),
           attributes: v.color ? { color: v.color } : {},
-          isOnlineVisible: v.visibility !== 'Hidden',
-          isFeatured: v.visibility === 'Featured',
-          isPrescriptionRequired: v.visibility === 'Prescription required',
-          isOnlinePurchasable: true,
+          isOnlineVisible: v.isOnlineVisible !== 'No',
+          isFeatured: v.isFeatured === 'Yes',
+          isPrescriptionRequired: v.isPrescriptionRequired === 'Yes',
+          isOnlinePurchasable: v.isOnlinePurchasable !== 'No',
+          variants: parseJsonField(v.variants, 'Variants'),
+          bundles: parseJsonField(v.bundles, 'Bundles'),
         }),
         remove: (id) => productService.remove(id, context?.tenantId),
       }
@@ -592,7 +622,7 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
 const actionSupport: Record<string, readonly string[]> = {
   pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
   orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup'],
-  products: ['Adjust availability'],
+  products: ['Adjust availability', 'Generate barcode', 'Generate QR code', 'Import CSV', 'Create brand', 'Create unit'],
   inventory: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],
   customers: ['Record customer payment'],
   suppliers: ['Record supplier payment'],
@@ -625,6 +655,54 @@ export async function executeModuleAction(
   const requireRecordId = () => {
     if (!recordId) throw new Error('This API record has no ID; the action cannot be sent.')
     return recordId
+  }
+
+  if (section === 'products' && action === 'Import CSV') {
+    if (!values.csv?.trim()) throw new Error('Paste CSV content to import.')
+    return productService.importCsv(values.csv, context?.branchId)
+  }
+
+  if (section === 'products' && action === 'Generate barcode') {
+    return productService.generateBarcode(requireRecordId())
+  }
+
+  if (section === 'products' && action === 'Generate QR code') {
+    const payload = row?.sku || row?.barcode || recordId || ''
+    if (!payload) throw new Error('This product has no SKU or barcode for a QR code.')
+    const qrDataUrl = await QRCode.toDataURL(payload, { margin: 1, width: 320 })
+    return { qrDataUrl, payload }
+  }
+
+  if (section === 'products' && action === 'Adjust availability') {
+    await productService.update(requireRecordId(), {
+      isOnlineVisible: values.isOnlineVisible !== 'No',
+      isOnlinePurchasable: values.isOnlinePurchasable !== 'No',
+      isPrescriptionRequired: values.isPrescriptionRequired === 'Yes',
+      isFeatured: values.isFeatured === 'Yes',
+    })
+    return
+  }
+
+  if (section === 'products' && action === 'Create brand') {
+    if (!values.name?.trim()) throw new Error('Enter a brand name.')
+    await productService.createBrand({
+      name: values.name,
+      slug: values.slug || undefined,
+      description: values.description || undefined,
+    })
+    return
+  }
+
+  if (section === 'products' && action === 'Create unit') {
+    if (!values.name?.trim() || !values.abbreviation?.trim()) {
+      throw new Error('Enter a unit name and abbreviation.')
+    }
+    await productService.createUnit({
+      name: values.name,
+      abbreviation: values.abbreviation,
+      type: values.type || 'pieces',
+    })
+    return
   }
 
   if (section === 'settings' && action === 'Edit setting') {

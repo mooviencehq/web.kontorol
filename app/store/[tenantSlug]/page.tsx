@@ -45,12 +45,25 @@ export default function StorefrontPage() {
   const [paymentStatus, setPaymentStatus] = useState('')
 
   useEffect(() => {
-    const hostname = window.location.hostname
-    const hostSlug = hostname === 'localhost' || hostname.endsWith('localhost')
-      ? routeSlug
-      : hostname.endsWith('.app.kontorol.com')
-        ? hostname.replace('.app.kontorol.com', '')
-        : hostname
+    const hostname = window.location.hostname.toLowerCase().replace(/\.$/, '')
+    const platformHosts = new Set([
+      'localhost',
+      'kontorol.com',
+      'www.kontorol.com',
+      'app.kontorol.com',
+      'api.kontorol.com',
+    ])
+
+    let hostSlug = routeSlug
+    if (hostname.endsWith('.app.kontorol.com') && routeSlug) {
+      hostSlug = routeSlug
+    } else if (hostname.endsWith('.app.kontorol.com')) {
+      hostSlug = hostname.slice(0, -'.app.kontorol.com'.length)
+    } else if (!platformHosts.has(hostname) && hostname !== 'localhost' && hostname.includes('.')) {
+      hostSlug = hostname
+    } else if (!hostSlug) {
+      hostSlug = routeSlug
+    }
     setTenantSlug(hostSlug)
   }, [routeSlug])
 

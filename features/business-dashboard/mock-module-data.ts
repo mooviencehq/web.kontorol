@@ -3,7 +3,7 @@ export type ModuleField = {
   label: string
   type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea' | 'images' | 'image' | 'color'
   options?: readonly (string | { value: string; label: string })[]
-  optionsSource?: 'categories' | 'tenants' | 'products'
+  optionsSource?: 'categories' | 'tenants' | 'products' | 'brands' | 'units'
   required?: boolean
 }
 
@@ -97,17 +97,32 @@ export const workspaceModules: Record<string, ModuleConfig> = {
     ],
     fields: [
       field('name', 'Product name'),
-      field('sku', 'SKU / barcode'),
+      field('sku', 'SKU'),
+      field('barcode', 'Barcode'),
       { key: 'categoryId', label: 'Category', type: 'select', optionsSource: 'categories' },
+      { key: 'brandId', label: 'Brand', type: 'select', optionsSource: 'brands', required: false },
+      { key: 'unitId', label: 'Unit of measurement', type: 'select', optionsSource: 'units', required: false },
       field('description', 'Description', 'textarea'),
+      field('costPrice', 'Cost price', 'number'),
       field('price', 'Price', 'number'),
+      field('stockQty', 'Opening stock', 'number'),
+      field('reorderPoint', 'Low-stock alert threshold', 'number'),
+      field('maxStockQty', 'Maximum stock', 'number'),
+      field('batchNumber', 'Batch number'),
+      field('expiryDate', 'Expiry date', 'date'),
+      field('serialNumber', 'Serial number'),
       field('color', 'Colour (optional)'),
       field('images', 'Images', 'images'),
       field('activity', 'Product status', 'select', ['Active', 'Inactive']),
-      field('visibility', 'Online visibility', 'select', ['Visible', 'Hidden', 'Featured', 'Prescription required']),
+      field('isOnlineVisible', 'Show online', 'select', ['Yes', 'No']),
+      field('isOnlinePurchasable', 'Allow online purchase', 'select', ['Yes', 'No']),
+      field('isPrescriptionRequired', 'Requires prescription', 'select', ['Yes', 'No']),
+      field('isFeatured', 'Featured product', 'select', ['Yes', 'No']),
+      field('variants', 'Variants (JSON)', 'textarea'),
+      field('bundles', 'Bundles (JSON)', 'textarea'),
     ],
-    actions: [],
-    rowActions: ['Adjust availability'],
+    actions: ['Import CSV', 'Create brand', 'Create unit'],
+    rowActions: ['Adjust availability', 'Generate barcode', 'Generate QR code'],
   },
   inventory: {
     title: 'Inventory',

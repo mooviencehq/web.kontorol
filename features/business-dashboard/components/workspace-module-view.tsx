@@ -104,6 +104,25 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
     'pos:Hold sale': [
       { key: 'notes', label: 'Notes', type: 'textarea', required: false },
     ],
+    'products:Adjust availability': [
+      { key: 'isOnlineVisible', label: 'Show online', type: 'select', options: ['Yes', 'No'] },
+      { key: 'isOnlinePurchasable', label: 'Allow online purchase', type: 'select', options: ['Yes', 'No'] },
+      { key: 'isPrescriptionRequired', label: 'Requires prescription', type: 'select', options: ['Yes', 'No'] },
+      { key: 'isFeatured', label: 'Featured product', type: 'select', options: ['Yes', 'No'] },
+    ],
+    'products:Import CSV': [
+      { key: 'csv', label: 'CSV content', type: 'textarea' },
+    ],
+    'products:Create brand': [
+      { key: 'name', label: 'Brand name', type: 'text' },
+      { key: 'slug', label: 'Brand slug', type: 'text', required: false },
+      { key: 'description', label: 'Description', type: 'textarea', required: false },
+    ],
+    'products:Create unit': [
+      { key: 'name', label: 'Unit name', type: 'text' },
+      { key: 'abbreviation', label: 'Abbreviation', type: 'text' },
+      { key: 'type', label: 'Unit type', type: 'select', options: ['pieces', 'weight', 'volume', 'length', 'area', 'custom'] },
+    ],
     'pos:Process refund': [
       { key: 'reason', label: 'Reason', type: 'text', required: false },
     ],
@@ -1079,7 +1098,7 @@ export default function WorkspaceModuleView({
   const [orderOptionsError, setOrderOptionsError] = useState('')
   const orderOptionsRequestId = useRef(0)
   const [toast, setToast] = useState('')
-  const [dynamicOptions, setDynamicOptions] = useState<{ categories: { value: string; label: string }[]; tenants: { value: string; label: string }[]; products: { value: string; label: string }[] }>({ categories: [], tenants: [], products: [] })
+  const [dynamicOptions, setDynamicOptions] = useState<{ categories: { value: string; label: string }[]; tenants: { value: string; label: string }[]; products: { value: string; label: string }[]; brands: { value: string; label: string }[]; units: { value: string; label: string }[] }>({ categories: [], tenants: [], products: [], brands: [], units: [] })
   const [storefrontProducts, setStorefrontProducts] = useState<any[]>([])
   const [publishedProductIds, setPublishedProductIds] = useState<Set<string>>(new Set())
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set())
@@ -1098,6 +1117,8 @@ export default function WorkspaceModuleView({
   useEffect(() => {
     const needsCategories = config.fields.some((field) => field.optionsSource === 'categories')
     const needsTenants = config.fields.some((field) => field.optionsSource === 'tenants')
+    const needsBrands = config.fields.some((field) => field.optionsSource === 'brands')
+    const needsUnits = config.fields.some((field) => field.optionsSource === 'units')
     if (needsCategories) {
       productService.categories().then((result: any) => {
         const list = Array.isArray(result) ? result : Array.isArray(result?.categories) ? result.categories : []
@@ -1113,6 +1134,24 @@ export default function WorkspaceModuleView({
         setDynamicOptions((current) => ({
           ...current,
           tenants: items.map((item: any) => ({ value: String(item.id), label: item.name || item.slug || item.id })),
+        }))
+      }).catch(() => {})
+    }
+    if (needsBrands) {
+      productService.brands().then((result: any) => {
+        const list = Array.isArray(result?.brands) ? result.brands : Array.isArray(result) ? result : []
+        setDynamicOptions((current) => ({
+          ...current,
+          brands: list.map((item: any) => ({ value: String(item.id), label: item.name })),
+        }))
+      }).catch(() => {})
+    }
+    if (needsUnits) {
+      productService.units().then((result: any) => {
+        const list = Array.isArray(result?.units) ? result.units : Array.isArray(result) ? result : []
+        setDynamicOptions((current) => ({
+          ...current,
+          units: list.map((item: any) => ({ value: String(item.id), label: `${item.name}${item.abbreviation ? ` (${item.abbreviation})` : ''}` })),
         }))
       }).catch(() => {})
     }
@@ -1392,7 +1431,15 @@ export default function WorkspaceModuleView({
             setPublishedProductIds(new Set(selectedProductIds))
           }
           if (result !== undefined) {
-            downloadJson(`${config.title}-${dialog.action}`, result)
+            if (result && typeof result === 'object' && 'qrDataUrl' in result && typeof (result as { qrDataUrl?: unknown }).qrDataUrl === 'string') {
+              const qr = result as { qrDataUrl: string; payload: string }
+              const anchor = document.createElement('a')
+              anchor.href = qr.qrDataUrl
+              anchor.download = `product-qr-${qr.payload.replace(/[^a-zA-Z0-9]+/g, '-')}.png`
+              anchor.click()
+            } else {
+              downloadJson(`${config.title}-${dialog.action}`, result)
+            }
           }
           await refreshRows()
           setToast(`${dialog.action} completed.`)
@@ -1909,6 +1956,10 @@ export default function WorkspaceModuleView({
                                   ? dynamicOptions.tenants
                                   : item.optionsSource === 'products'
                                     ? dynamicOptions.products
+                                  : item.optionsSource === 'brands'
+                                    ? dynamicOptions.brands
+                                    : item.optionsSource === 'units'
+                                      ? dynamicOptions.units
                                     : (item.options ?? [])).map((option: any) => {
                                   const value = typeof option === 'string' ? option : option.value
                                   const label = typeof option === 'string' ? option : option.label
