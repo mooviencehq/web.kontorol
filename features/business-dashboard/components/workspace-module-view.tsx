@@ -142,6 +142,14 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
     'settings:Edit setting': [
       { key: 'value', label: 'New value', type: 'text' },
     ],
+    'team:Change role': [
+      {
+        key: 'role',
+        label: 'New business role',
+        type: 'select',
+        options: ['Business owner', 'Branch manager', 'Cashier / POS operator', 'Inventory officer', 'Accountant', 'Procurement officer', 'Sales representative', 'Auditor'],
+      },
+    ],
     'online-store:Configure storefront': [
       { key: 'storeName', label: 'Store name', type: 'text' },
       { key: 'domain', label: 'Store domain', type: 'text', required: false },
@@ -992,7 +1000,9 @@ export default function WorkspaceModuleView({
   const [formValues, setFormValues] = useState<Record<string, string>>({})
   const [toast, setToast] = useState('')
   const branchFilterUnavailable = Boolean(branchId && !supportsBranchFilter(section))
-  const readOnly = Boolean(forcedReadOnly ?? role === 'auditor') || branchFilterUnavailable
+  // A selected outlet only means the module cannot be *filtered* by it. Its
+  // records and actions are tenant-wide, so they stay writable.
+  const readOnly = Boolean(forcedReadOnly ?? role === 'auditor')
   const canRecord = !forcedReadOnly && role !== 'auditor'
   const crud = getModuleCrud(section, queryContext)
 
@@ -1184,7 +1194,7 @@ export default function WorkspaceModuleView({
 
       {loadError && <p className="module-error" role="alert">Could not load live data: {loadError}</p>}
       {branchFilterUnavailable && (
-        <p role="status">This module API does not support branch filtering. Showing tenant-wide records and disabling branch-scoped actions.</p>
+        <p role="status">This module is not filtered by outlet — it always shows tenant-wide records, and the outlet you picked does not limit what you can do here.</p>
       )}
 
       <div className="module-summary-cards">

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Boxes, ChevronDown, CircleHelp, Ellipsis, ShieldCheck } from 'lucide-react'
+import { Boxes, ChevronDown, Ellipsis, ShieldCheck } from 'lucide-react'
 import {
   businessRoleLabels,
   getWorkspaceNavigation,

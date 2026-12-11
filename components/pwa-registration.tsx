@@ -12,7 +12,19 @@ export default function PwaRegistration() {
   const [updateRegistration, setUpdateRegistration] = useState<ServiceWorkerRegistration | null>(null)
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return
+    if (!('serviceWorker' in navigator)) return
+
+    // A worker installed from a production build keeps controlling the origin on
+    // localhost and can serve cached chunks to a different `next dev` build.
+    if (process.env.NODE_ENV !== 'production') {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) => Promise.all(registrations.map((item) => item.unregister())))
+        .then(() => (typeof caches === 'undefined' ? undefined : caches.keys()))
+        .then((keys) => Promise.all((keys ?? []).filter((key) => key.startsWith('kontorol-')).map((key) => caches.delete(key))))
+        .catch(() => undefined)
+      return
+    }
 
     let active = true
     let registration: ServiceWorkerRegistration | undefined

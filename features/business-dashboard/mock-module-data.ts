@@ -324,7 +324,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('status', 'Access status', 'select', ['Active', 'Invite pending', 'Suspended']),
     ],
     actions: [],
-    rowActions: ['Suspend / reactivate access'],
+    rowActions: ['Change role', 'Suspend / reactivate access'],
   },
   settings: {
     title: 'Business settings',

@@ -1,8 +1,18 @@
-const CACHE_NAME = 'kontorol-shell-v2'
+const CACHE_NAME = 'kontorol-shell-v3'
 const OFFLINE_DOCUMENT = '/offline.html'
+// Build output is content-hashed, but `next dev` reuses chunk URLs across builds.
+// Always revalidate so a stale chunk can never be served to a newer bundle.
+const STATIC_ASSET_PATTERN = /^\/_next\/static\/|\.(?:svg|png|jpg|jpeg|webp|woff2?)$/i
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([OFFLINE_DOCUMENT, '/manifest.webmanifest'])))
+  // Take over immediately: a waiting worker would leave the previous build's
+  // cache-first fetch handler in control of open tabs.
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll([OFFLINE_DOCUMENT, '/manifest.webmanifest']))
+      .then(() => self.skipWaiting()),
+  )
 })
 
 self.addEventListener('activate', (event) => {
@@ -30,18 +40,21 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  if (url.pathname.startsWith('/_next/static/') || /\.(?:svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
+  if (!STATIC_ASSET_PATTERN.test(url.pathname)) return
+
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE_NAME)
+      try {
+        const response = await fetch(request)
+        if (response.ok) await cache.put(request, response.clone())
+        else await cache.delete(request)
+        return response
+      } catch (error) {
+        const cached = await cache.match(request)
         if (cached) return cached
-        return fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
-          }
-          return response
-        })
-      }),
-    )
-  }
+        throw error
+      }
+    })(),
+  )
 })

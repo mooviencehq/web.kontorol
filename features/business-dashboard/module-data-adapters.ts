@@ -1,3 +1,4 @@
+import { businessRoleLabels, type BusinessRole } from './roles'
 import {
   cashRegisterService,
   customerService,
@@ -195,12 +196,16 @@ const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleR
     owner: text(r.owner ?? r.preparedBy),
   })),
   team: async () => rowsWithIds(asArray(await teamService.list(listParams)), (r) => ({
-    name: text(r.userName ?? r.name ?? [r.firstName, r.lastName].filter(Boolean).join(' ')),
+    name: text([r.firstName, r.lastName].filter(Boolean).join(' ') || r.userName || r.name),
     email: text(r.email),
-    role: text(r.role),
-    outlet: text(r.branchName ?? r.branchId),
-    status: text(r.status),
-    lastActive: text(r.lastActive ?? r.updatedAt),
+    // The API returns a `roles` array rather than a single `role`.
+    role: text(Array.isArray(r.roles) && r.roles.length
+      ? r.roles.map((role: string) => businessRoleLabels[role as BusinessRole] ?? role).join(', ')
+      : r.role),
+    outlet: text(r.branchNames ?? r.branchName ?? r.outletNames ?? r.outlets ?? r.branchIds) || 'All outlets',
+    // There is no `status` column; access state comes from these flags.
+    status: r.suspended ? 'Suspended' : r.emailVerified === false ? 'Invite pending' : 'Active',
+    lastActive: text(r.lastLoginAt ?? r.lastActive ?? r.updatedAt),
   })),
   settings: async () => {
     const settings = await settingsService.get()
@@ -528,7 +533,7 @@ const actionSupport: Record<string, readonly string[]> = {
   marketplace: ['Sync this outlet', 'Review marketplace orders', 'Disconnect marketplace'],
   reports: ['Run report'],
   'missed-sales': ['Match to order'],
-  team: ['Suspend / reactivate access'],
+  team: ['Change role', 'Suspend / reactivate access'],
   settings: ['Edit setting'],
 }
 
@@ -761,6 +766,11 @@ export async function executeModuleAction(
       restock: values.restock === 'Yes',
       notes: values.notes,
     })
+    return
+  }
+  if (section === 'team' && action === 'Change role') {
+    if (!values.role) throw new Error('Choose a role for this team member.')
+    await teamService.updateRole(requireRecordId(), { role: mapTeamRole(values.role) })
     return
   }
   if (section === 'team' && action === 'Suspend / reactivate access') {
