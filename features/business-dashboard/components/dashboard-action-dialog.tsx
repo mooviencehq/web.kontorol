@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Bell, Check, Command, Search, X } from 'lucide-react'
 import { businessRoleLabels, type BusinessRole } from '../roles'
 import { useAuthStore } from '@/store/auth.store'
+import { useRouter } from 'next/navigation'
+import { businessService } from '@/services/business.service'
 
 export type DashboardOrder = {
   id: string
@@ -62,6 +64,24 @@ export function DashboardActionDialog({
   const [period, setPeriod] = useState('This week')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const router = useRouter()
+  const logout = useAuthStore((s) => s.logout)
+  const [businessLogo, setBusinessLogo] = useState('')
+  const [storeUrl, setStoreUrl] = useState('')
+
+  useEffect(() => {
+    if (!authUser?.tenantId) return
+    let active = true
+    businessService.get(authUser.tenantId).then((tenant) => {
+      if (!active) return
+      setBusinessLogo(tenant.logoUrl || '')
+      setStoreUrl(`/store/${tenant.slug || authUser.tenantSlug || ''}`)
+    }).catch(() => {
+      setBusinessLogo('')
+      setStoreUrl(`/store/${authUser.tenantSlug || ''}`)
+    })
+    return () => { active = false }
+  }, [authUser?.tenantId, authUser?.tenantSlug])
 
   useEffect(() => setQuery(''), [dialog])
 
@@ -81,7 +101,8 @@ export function DashboardActionDialog({
   const isSaleForm = dialog === 'New sale' || dialog === 'Create order'
   const isPurchaseForm = dialog === 'Create purchase order'
   const isSearch = dialog === 'Search'
-  const isProfile = dialog === 'Your profile' || dialog === 'Account settings'
+  const isProfile = dialog === 'Your profile'
+  const isAccountSettings = dialog === 'Account settings'
   const isNotifications = dialog === 'Notifications'
   const title = viewedOrder ? `Order ${viewedOrder.id}` : dialog
 
@@ -116,13 +137,35 @@ export function DashboardActionDialog({
         ) : isProfile ? (
           <>
             <p>Your profile and workspace context.</p>
-            <div className="profile-summary"><span className="profile-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</span><span><b>{displayName}</b><small>{businessRoleLabels[role]}</small></span></div>
+            <div className="profile-summary">
+              {businessLogo
+                ? <img className="profile-business-logo" src={businessLogo} alt={`${tenantName} logo`} />
+                : <span className="profile-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</span>}
+              <span><b>{displayName}</b><small>{businessRoleLabels[role]}</small></span>
+            </div>
             <dl className="profile-details">
               <div><dt>Email</dt><dd>{authUser?.email || '—'}</dd></div>
               <div><dt>Business</dt><dd>{tenantName}</dd></div>
               <div><dt>Active branch</dt><dd>{branch}</dd></div>
               <div><dt>Role</dt><dd>{businessRoleLabels[role]}</dd></div>
             </dl>
+          </>
+        ) : isAccountSettings ? (
+          <>
+            <p>Account and storefront actions.</p>
+            {businessLogo && <img className="account-business-logo" src={businessLogo} alt={`${tenantName} logo`} />}
+            <dl className="profile-details">
+              <div><dt>Signed in as</dt><dd>{displayName}</dd></div>
+              <div><dt>Business</dt><dd>{tenantName}</dd></div>
+              <div><dt>Storefront URL</dt><dd>{storeUrl || `/store/${authUser?.tenantSlug || ''}`}</dd></div>
+            </dl>
+            <div className="dialog-actions">
+              {storeUrl && <button type="button" className="outline-button" onClick={() => window.open(storeUrl, '_blank')}>Open storefront</button>}
+              <button type="button" className="primary-button destructive-button" onClick={async () => {
+                await logout()
+                router.replace('/auth/login')
+              }}>Logout</button>
+            </div>
           </>
         ) : isNotifications ? (
           <>

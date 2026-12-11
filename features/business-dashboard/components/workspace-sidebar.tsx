@@ -22,6 +22,7 @@ type WorkspaceSidebarProps = {
   section: string
   tenantSlug: string
   tenantName: string
+  businessLogo?: string
 }
 
 export function WorkspaceSidebar({
@@ -34,6 +35,7 @@ export function WorkspaceSidebar({
   section,
   tenantSlug,
   tenantName,
+  businessLogo,
 }: WorkspaceSidebarProps) {
   const router = useRouter()
   const navigation = getWorkspaceNavigation(role)
@@ -101,7 +103,9 @@ export function WorkspaceSidebar({
         </Link>
         <details className="workspace-menu" ref={workspaceMenuRef}>
           <summary className="workspace-switch">
-            <span className="workspace-avatar">{tenantName.charAt(0).toUpperCase()}</span>
+            {businessLogo
+              ? <img className="workspace-avatar workspace-business-logo" src={businessLogo} alt={`${tenantName} logo`} />
+              : <span className="workspace-avatar">{tenantName.charAt(0).toUpperCase()}</span>}
             <span><b>{tenantName}</b><small>Business workspace</small></span>
             <ChevronDown size={15} />
           </summary>
@@ -167,17 +171,16 @@ export function WorkspaceSidebar({
           <div className="sidebar-profile" ref={profileMenuRef}>
             <div className="user-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</div>
             <div><b>{displayName}</b><small>{businessRoleLabels[role]}</small></div>
-            <button type="button" aria-label="Open profile menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Ellipsis size={19} /></button>
-            {profileMenuOpen && (
-              <div className="row-menu sidebar-profile-menu">
-                <button type="button" onClick={() => { setProfileMenuOpen(false); onOpenDialog('Your profile') }}><User size={13} /> Profile</button>
-                <div style={{ fontSize: 11, color: '#6b7280', padding: '6px 8px', wordBreak: 'break-all' }}>
-                  Store URL: /store/{tenantSlug}
-                </div>
-                <button type="button" onClick={() => { window.open(`/store/${tenantSlug}`, '_blank'); setProfileMenuOpen(false) }}>Open storefront</button>
-                <button type="button" className="danger-option" onClick={async () => { setProfileMenuOpen(false); await logout(); router.replace('/auth/login') }}><LogOut size={13} /> Logout</button>
-              </div>
-            )}
+            <button
+              type="button"
+              aria-label="Open account menu"
+              aria-haspopup="dialog"
+              aria-expanded={profileMenuOpen}
+              onClick={() => {
+                setProfileMenuOpen(false)
+                onOpenDialog('Account settings')
+              }}
+            ><Ellipsis size={19} /></button>
           </div>
         </div>
       </aside>

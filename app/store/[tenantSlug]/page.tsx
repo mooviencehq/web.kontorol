@@ -1,51 +1,81 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
+import {
+  ArrowRight, Check, ChevronRight, CreditCard, Heart, LoaderCircle,
+  Minus, Package, Plus, Search, ShoppingBag, Store, Truck, X,
+} from 'lucide-react'
 import { onlineStoreService } from '@/services/online-store.service'
-import { handleSuccess, handleError } from '@/lib/error-handler'
+import { handleError, handleSuccess } from '@/lib/error-handler'
+import '@/app/store/[tenantSlug]/store.css'
+
+type StoreProduct = {
+  id?: string
+  productId?: string
+  productName?: string
+  name?: string
+  onlinePrice?: number
+  price?: number
+  stockQty?: number
+  isPurchasable?: boolean
+  isPrescriptionRequired?: boolean
+  isFeatured?: boolean
+  available?: boolean
+  images?: any
+}
 
 export default function StorefrontPage() {
   const params = useParams()
-  const tenantSlug = String(params?.tenantSlug || '')
+  const routeSlug = String(params?.tenantSlug || '')
+  const [tenantSlug, setTenantSlug] = useState(routeSlug)
   const [config, setConfig] = useState<any>(null)
-  const [products, setProducts] = useState<any[]>([])
-  const themeColor = config?.themeColor || '#7042c2'
+  const [products, setProducts] = useState<StoreProduct[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [searching, setSearching] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
-  const [loadError, setLoadError] = useState(false)
   const [cart, setCart] = useState<Record<string, number>>({})
+  const [cartOpen, setCartOpen] = useState(false)
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '', address: '' })
-  const [deliveryMode, setDeliveryMode] = useState<'pickup' | 'delivery'>('pickup')
+  const [deliveryMode, setDeliveryMode] = useState<'pickup' | 'delivery'>('delivery')
   const [deliveryZone, setDeliveryZone] = useState('')
-  const [paymentMethod] = useState('paystack')
+  const [paymentMethod, setPaymentMethod] = useState('paystack')
   const [submitting, setSubmitting] = useState(false)
   const [paymentStatus, setPaymentStatus] = useState('')
+
+  useEffect(() => {
+    const hostname = window.location.hostname
+    const hostSlug = hostname === 'localhost' || hostname.endsWith('localhost')
+      ? routeSlug
+      : hostname.endsWith('.app.kontorol.com')
+        ? hostname.replace('.app.kontorol.com', '')
+        : hostname
+    setTenantSlug(hostSlug)
+  }, [routeSlug])
 
   useEffect(() => {
     if (!tenantSlug) return
     let cancelled = false
     async function load() {
       setLoading(true)
-      setLoadError(false)
+      setLoadError('')
       try {
-        const [cfg, prods] = await Promise.all([
+        const [storeConfig, storeProducts] = await Promise.all([
           onlineStoreService.publicConfig(tenantSlug),
           onlineStoreService.publicProducts(tenantSlug),
         ])
         if (cancelled) return
-        setConfig(cfg)
-        setProducts(Array.isArray(prods?.items) ? prods.items : Array.isArray(prods) ? prods : [])
+        setConfig(storeConfig)
+        setProducts(Array.isArray(storeProducts?.items) ? storeProducts.items : Array.isArray(storeProducts) ? storeProducts : [])
       } catch (error) {
         if (cancelled) return
-        setLoadError(true)
-        handleError(error, 'Could not load this store')
+        setLoadError(error instanceof Error ? error.message : 'Could not load this store')
       } finally {
         if (!cancelled) setLoading(false)
       }
     }
-    load()
+    void load()
     return () => { cancelled = true }
   }, [tenantSlug])
 
@@ -58,29 +88,58 @@ export default function StorefrontPage() {
         if (!active) return
         setPaymentStatus(result.paymentStatus)
         if (result.paymentStatus === 'paid') handleSuccess('Payment confirmed')
-        else handleError(`Payment status: ${result.paymentStatus}`)
         window.history.replaceState(null, '', window.location.pathname)
       })
-      .catch((error) => {
-        if (active) handleError(error, 'Could not verify the payment')
-      })
+      .catch((error) => handleError(error, 'Could not verify payment'))
     return () => { active = false }
   }, [tenantSlug])
 
-  function addToCart(productId: string, stockQty: number) {
-    setCart((c) => {
-      if ((c[productId] || 0) >= stockQty) return c
-      return { ...c, [productId]: (c[productId] || 0) + 1 }
-    })
+  useEffect(() => {
+    if (!config) return
+    const methods = Array.isArray(config.paymentMethods) ? config.paymentMethods : []
+    if (methods.includes('card')) setPaymentMethod('card')
+    else if (methods.includes('monnify_card')) setPaymentMethod('monnify_card')
+    else if (methods.includes('transfer')) setPaymentMethod('transfer')
+    else if (methods.includes('monnify_transfer')) setPaymentMethod('monnify_transfer')
+    else if (methods.includes('cod')) setPaymentMethod('cod')
+    else if (methods.includes('cash_on_delivery')) setPaymentMethod('cash_on_delivery')
+    else setPaymentMethod('paystack')
+  }, [config])
+
+  const themeColor = config?.accentColor || config?.themeColor || '#5b3fd1'
+  const cms = config?.cms || {}
+  const featuredProducts = useMemo(() => products.filter((product) => product.isFeatured), [products])
+  const cartItems = useMemo(() => Object.entries(cart).flatMap(([productId, quantity]) => {
+    const product = products.find((item) => String(item.productId || item.id) === productId)
+    return product ? [{ productId, quantity, product }] : []
+  }), [cart, products])
+  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0)
+  const cartTotal = cartItems.reduce((sum, item) =>
+    sum + Number(item.product.onlinePrice ?? item.product.price ?? 0) * item.quantity, 0)
+  const deliveryFee = deliveryMode === 'delivery'
+    ? Number((config?.deliveryZones || []).find((zone: any) => zone.id === deliveryZone || zone.name === deliveryZone)?.fee || 0)
+    : 0
+
+  function productId(product: StoreProduct) {
+    return String(product.productId || product.id || '')
   }
 
-  function updateCart(productId: string, delta: number) {
-    setCart((c) => {
-      const next = { ...c }
-      const current = next[productId] || 0
-      const updated = current + delta
-      if (updated <= 0) delete next[productId]
-      else next[productId] = updated
+  function addToCart(product: StoreProduct) {
+    const id = productId(product)
+    if (!id) return
+    setCart((current) => ({
+      ...current,
+      [id]: Math.min((current[id] || 0) + 1, Number(product.stockQty || 0)),
+    }))
+    setCartOpen(true)
+  }
+
+  function updateCart(id: string, delta: number) {
+    setCart((current) => {
+      const next = { ...current }
+      const quantity = (next[id] || 0) + delta
+      if (quantity <= 0) delete next[id]
+      else next[id] = quantity
       return next
     })
   }
@@ -101,18 +160,12 @@ export default function StorefrontPage() {
   }
 
   async function placeOrder() {
-    const items = Object.entries(cart).map(([productId, quantity]) => ({ productId, quantity }))
-    if (items.length === 0) {
-      handleError('Your cart is empty')
-      return
-    }
+    if (!cartItems.length) return handleError('Your cart is empty')
     if (!customer.name.trim() || !customer.email.trim() || !customer.phone.trim()) {
-      handleError('Enter your name, email, and phone number')
-      return
+      return handleError('Enter your name, email, and phone number')
     }
     if (deliveryMode === 'delivery' && (!deliveryZone || !customer.address.trim())) {
-      handleError('Choose a delivery zone and enter your address')
-      return
+      return handleError('Choose a delivery zone and enter your address')
     }
     setSubmitting(true)
     try {
@@ -120,18 +173,16 @@ export default function StorefrontPage() {
         customerName: customer.name.trim(),
         customerEmail: customer.email.trim(),
         customerPhone: customer.phone.trim(),
-        items,
+        items: cartItems.map((item) => ({ productId: item.productId, quantity: item.quantity })),
         deliveryMode,
         deliveryZone: deliveryMode === 'delivery' ? deliveryZone : undefined,
         deliveryAddress: deliveryMode === 'delivery' ? customer.address.trim() : undefined,
         paymentMethod,
       })
       setCart({})
-      if (order?.payment?.authorizationUrl) {
-        window.location.assign(order.payment.authorizationUrl)
-      } else {
-        handleSuccess(`Order placed. Reference: ${order.orderNumber || order.id}`)
-      }
+      setCartOpen(false)
+      if (order?.payment?.authorizationUrl) window.location.assign(order.payment.authorizationUrl)
+      else handleSuccess(`Order placed. Reference: ${order.orderNumber || order.id}`)
     } catch (error) {
       handleError(error, 'Could not place your order')
     } finally {
@@ -139,508 +190,205 @@ export default function StorefrontPage() {
     }
   }
 
-  const cartItems = Object.entries(cart).map(([productId, quantity]) => {
-    const product = products.find((p: any) => String(p.productId) === productId)
-    return { productId, quantity, product }
-  })
-  const cartTotal = cartItems.reduce((sum, item) => sum + Number(item.product?.onlinePrice ?? item.product?.price ?? 0) * item.quantity, 0)
-  const cartCount = Object.values(cart).reduce((a, b) => a + b, 0)
+  const fontFamily = config?.fontFamily || 'Inter, system-ui, sans-serif'
+  const enabledPayments = Array.isArray(config?.paymentMethods) && config.paymentMethods.length
+    ? config.paymentMethods
+    : ['paystack']
 
-  if (loading) return <main style={{ padding: 24 }}>Loading store...</main>
-  if (loadError) return <main style={{ padding: 24 }}>This store could not be loaded. Please try again later.</main>
-  if (config?.status && config.status !== 'active') return <main style={{ padding: 24 }}>This store is not published yet.</main>
+  if (loading) {
+    return (
+      <main className="store-loader" style={{ '--store-accent': themeColor } as React.CSSProperties}>
+        <div className="store-loader-mark"><ShoppingBag size={26} /></div>
+        <div className="store-loader-line"><span /></div>
+        <p>Preparing your shopping experience</p>
+      </main>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <main className="store-state-page">
+        <div className="store-state-card"><Store size={34} /><h1>Store unavailable</h1><p>{loadError}</p></div>
+      </main>
+    )
+  }
+  if (config?.status && config.status !== 'active') {
+    return (
+      <main className="store-state-page">
+        <div className="store-state-card"><Package size={34} /><h1>Coming soon</h1><p>This storefront is currently being prepared.</p></div>
+      </main>
+    )
+  }
 
   return (
-    <main style={{ minHeight: '100vh', background: '#fafafa', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
-      {/* Header */}
-      <header style={{
-        background: themeColor,
-        color: '#fff',
-        padding: '20px 24px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 16,
-        flexWrap: 'wrap',
-        borderBottom: '1px solid rgba(0,0,0,0.1)',
-        boxShadow: '0 2px 4px rgba(0,0,0,0.05)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {config?.logoUrl && <img src={config.logoUrl} alt={config?.storeName || tenantSlug} style={{ height: 48, borderRadius: 8, background: '#fff', padding: 4 }} />}
-          <div>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>
-              {config?.storeName || tenantSlug}
-            </h1>
-            <small style={{ opacity: 0.85, fontSize: 13 }}>{config?.heroTitle || 'Online Store'}</small>
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <form onSubmit={(e) => { e.preventDefault(); void searchProducts() }} style={{ display: 'flex', gap: 8 }}>
-            <input
-              aria-label="Search products"
-              placeholder="Search products"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                padding: '8px 12px',
-                borderRadius: 8,
-                border: 'none',
-                minWidth: 200,
-                fontSize: 14,
-                background: '#fff',
-                color: '#333'
-              }}
-            />
-            <button
-              type="submit"
-              disabled={searching}
-              style={{
-                padding: '8px 12px',
-                borderRadius: 8,
-                border: 'none',
-                background: '#fff',
-                color: themeColor,
-                fontWeight: 600,
-                fontSize: 14,
-                cursor: 'pointer'
-              }}
-            >
-              {searching ? '...' : 'Search'}
-            </button>
-          </form>
-          <div style={{ fontWeight: 700, fontSize: 18, color: '#fff' }}>🛒 {cartCount}</div>
-        </div>
+    <main className="storefront" style={{ '--store-accent': themeColor, fontFamily } as React.CSSProperties}>
+      {cms?.announcement && <div className="store-announcement"><span>{cms.announcement}</span><ArrowRight size={14} /></div>}
+      <header className="store-header">
+        <button className="store-brand" type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+          {config?.logoUrl
+            ? <img src={config.logoUrl} alt={config.storeName || 'Store'} />
+            : <span className="store-brand-mark"><ShoppingBag size={19} /></span>}
+          <span><b>{config?.storeName || tenantSlug}</b><small>{config?.heroTitle || 'Official store'}</small></span>
+        </button>
+        <form className="store-search" onSubmit={(event) => { event.preventDefault(); void searchProducts() }}>
+          <Search size={17} />
+          <input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search the collection" aria-label="Search products" />
+          <button type="submit" aria-label="Submit search">{searching ? <LoaderCircle className="spin" size={16} /> : <ArrowRight size={16} />}</button>
+        </form>
+        <button className="store-cart-button" type="button" onClick={() => setCartOpen(true)}>
+          <ShoppingBag size={18} /><span>Cart</span><b>{cartCount}</b>
+        </button>
       </header>
 
-      {/* Hero Banner */}
-      <section style={{
-        background: `linear-gradient(135deg, ${themeColor}, #2d3748)`,
-        color: '#fff',
-        padding: '60px 24px',
-        textAlign: 'center',
-        margin: '0 auto',
-        maxWidth: 1200,
-        borderRadius: '0 0 24px 24px',
-        marginTop: '-40px',
-        position: 'relative',
-        overflow: 'hidden'
-      }}>
-        <div style={{ position: 'relative', zIndex: 1 }}>
-          <h2 style={{ margin: '0 0 12px', fontSize: 32, fontWeight: 700 }}>
-            {config?.heroTitle || `Welcome to ${config?.storeName || tenantSlug}`}
-          </h2>
-          <p style={{ margin: 0, opacity: 0.9, fontSize: 18, maxWidth: 600, marginLeft: 'auto', marginRight: 'auto' }}>
-            {config?.description || 'Browse products and place your order.'}
-          </p>
+      <section className="store-hero">
+        {config?.coverImageUrl
+          ? <img className="store-hero-image" src={config.coverImageUrl} alt="" />
+          : <div className="store-hero-pattern" />}
+        <div className="store-hero-overlay" />
+        <div className="store-hero-copy">
+          <span className="store-eyebrow">{cms?.eyebrow || 'Curated for everyday living'}</span>
+          <h1>{config?.heroTitle || `Discover ${config?.storeName || 'our collection'}`}</h1>
+          <p>{config?.description || 'Thoughtfully selected products, ready for delivery or pickup.'}</p>
+          <button type="button" onClick={() => document.getElementById('store-products')?.scrollIntoView({ behavior: 'smooth' })}>
+            Shop collection <ChevronRight size={17} />
+          </button>
         </div>
-        {paymentStatus === 'paid' && (
-          <p
-            role="status"
-            style={{
-              marginTop: 12,
-              fontWeight: 600,
-              fontSize: 14,
-              marginLeft: 'auto',
-              marginRight: 'auto',
-              marginBottom: 0
-            }}
-          >
-            Payment confirmed for your order.
-          </p>
-        )}
       </section>
 
-      {/* Products Grid */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 24px' }}>
-        <section style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-          gap: 20
-        }}>
-          {products.map((p: any) => {
-            const imageUrl = Array.isArray(p.images) && p.images[0]?.url ? p.images[0].url : p.images?.[0]
-            return (
-              <article
-                key={p.productId || p.id}
-                style={{
-                  background: '#fff',
-                  borderRadius: 16,
-                  padding: 20,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                  transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                  boxShadow: '0 4px 6px rgba(0,0,0,0.05)',
-                  ':hover': {
-                    transform: 'translateY(-4px)',
-                    boxShadow: '0 12px 24px rgba(0,0,0,0.1)'
-                  }
-                }}
-              >
-                {imageUrl && (
-                  <img
-                    src={imageUrl}
-                    alt={p.productName || p.name}
-                    style={{
-                      width: '100%',
-                      height: 180,
-                      objectFit: 'cover',
-                      borderRadius: 12,
-                      marginBottom: 12
-                    }}
-                  />
-                )}
-                <h3
-                  style={{
-                    margin: 0,
-                    fontSize: 17,
-                    fontWeight: 600,
-                    color: '#2d3748',
-                    lineHeight: 1.3
-                  }}
-                >
-                  {p.productName || p.name}
-                </h3>
-                <p
-                  style={{
-                    margin: 0,
-                    fontWeight: 700,
-                    color: themeColor,
-                    fontSize: 18,
-                    marginBottom: 8
-                  }}
-                >
-                  {config?.currency || 'NGN'} {Number(p.onlinePrice ?? p.price ?? 0).toLocaleString('en-NG')}
-                </p>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 12,
-                    color: '#718096'
-                  }}
-                >
-                  {p.available ? `${p.stockQty} in stock` : 'Out of stock'}
-                  {p.isPrescriptionRequired ? ' · Prescription required' : ''}
-                </p>
-                {p.isPurchasable && p.available && !p.isPrescriptionRequired && (
-                  <button
-                    onClick={() => addToCart(p.productId, Number(p.stockQty))}
-                    style={{
-                      width: '100%',
-                      padding: '10px 16px',
-                      borderRadius: 10,
-                      border: 'none',
-                      background: themeColor,
-                      color: '#fff',
-                      cursor: 'pointer',
-                      fontWeight: 600,
-                      fontSize: 14,
-                      marginTop: 4,
-                      transition: 'background 0.2s ease'
-                    }}
-                  >
-                    Add to cart {cart[p.productId] ? `(${cart[p.productId]})` : ''}
-                  </button>
-                )}
-              </article>
-            )
-          })}
-          {products.length === 0 && (
-            <p style={{ textAlign: 'center', color: '#718096', padding: '40px 20', fontSize: 14 }}>
-              No products available.
-            </p>
-          )}
+      {cms?.sections?.includes('featured') && featuredProducts.length > 0 && (
+        <section className="store-featured">
+          <div className="store-section-heading"><div><span>Just arrived</span><h2>{cms.featuredLabel || 'Featured pieces'}</h2></div></div>
+          <div className="store-featured-grid">
+            {featuredProducts.slice(0, 3).map((product) => (
+              <StoreProductCard key={productId(product)} product={product} config={config} quantity={cart[productId(product)] || 0} onAdd={() => addToCart(product)} />
+            ))}
+          </div>
         </section>
-      </div>
+      )}
 
-      {/* Sticky Cart Sidebar */}
-      <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-        <aside
-          style={{
-            background: '#fff',
-            borderRadius: 20,
-            padding: 24,
-            position: 'sticky',
-            top: 100,
-            border: '1px solid #e2e8f0',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-            marginBottom: 24
-          }}
-        >
-          <h2
-            style={{
-              marginTop: 0,
-              marginBottom: 20,
-              fontSize: 18,
-              fontWeight: 600,
-              color: '#2d3748',
-              paddingBottom: 12,
-              borderBottom: '1px solid #f1f1f1'
-            }}
-          >
-            Cart ({cartCount})
-          </h2>
-          {cartItems.length === 0 && (
-            <p
-              style={{
-                color: '#718096',
-                fontSize: 14,
-                marginBottom: 20
-              }}
-            >
-              Your cart is empty.
-            </p>
-          )}
-          {cartItems.map((item) => (
-            <div
-              key={item.productId}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 12,
-                padding: '12px 0',
-                borderBottom: '1px solid #f7fafc'
-              }}
-            >
-              <div style={{ flex: 1 }}>
-                <div
-                  style={{
-                    fontWeight: 600,
-                    fontSize: 14,
-                    color: '#2d3748'
-                  }}
-                >
-                  {item.product?.productName || item.product?.name || item.productId}
+      <section className="store-catalog" id="store-products">
+        <div className="store-section-heading">
+          <div><span>The collection</span><h2>Shop all</h2></div>
+          <small>{products.length} {products.length === 1 ? 'product' : 'products'}</small>
+        </div>
+        {products.length ? (
+          <div className="store-product-grid">
+            {products.map((product) => (
+              <StoreProductCard key={productId(product)} product={product} config={config} quantity={cart[productId(product)] || 0} onAdd={() => addToCart(product)} />
+            ))}
+          </div>
+        ) : <div className="store-empty"><Package size={28} /><h3>No products found</h3><p>Try another search or check back soon.</p></div>}
+      </section>
+
+      {cms?.sections?.includes('newsletter') && (
+        <section className="store-newsletter">
+          <div><span>Stay in the know</span><h2>New arrivals, quietly delivered.</h2></div>
+          <form onSubmit={(event) => event.preventDefault()}>
+            <input type="email" placeholder="Email address" aria-label="Email address" />
+            <button type="submit">Subscribe <ArrowRight size={15} /></button>
+          </form>
+        </section>
+      )}
+
+      <footer className="store-footer">
+        <div><b>{config?.storeName || tenantSlug}</b><small>{cms?.footerText || config?.description || 'Selected with care.'}</small></div>
+        <div className="store-footer-links">
+          {cms?.socialLinks?.instagram && <a href={cms.socialLinks.instagram}>Instagram</a>}
+          {cms?.socialLinks?.facebook && <a href={cms.socialLinks.facebook}>Facebook</a>}
+          {cms?.socialLinks?.tiktok && <a href={cms.socialLinks.tiktok}>TikTok</a>}
+        </div>
+      </footer>
+
+      {paymentStatus === 'paid' && <div className="store-payment-toast"><Check size={16} /> Payment confirmed</div>}
+      {cartOpen && <div className="store-cart-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false) }} />}
+      <aside className={`store-cart ${cartOpen ? 'open' : ''}`} aria-label="Shopping cart">
+        <div className="store-cart-head"><div><span>Your order</span><h2>Shopping bag</h2></div><button type="button" onClick={() => setCartOpen(false)} aria-label="Close cart"><X size={20} /></button></div>
+        {cartItems.length === 0 ? (
+          <div className="store-cart-empty"><ShoppingBag size={29} /><h3>Your bag is empty</h3><p>Add something beautiful to get started.</p><button type="button" onClick={() => setCartOpen(false)}>Continue shopping</button></div>
+        ) : (
+          <>
+            <div className="store-cart-items">
+              {cartItems.map((item) => (
+                <div className="store-cart-item" key={item.productId}>
+                  <div className="store-cart-thumb">{productImage(item.product) ? <img src={productImage(item.product)} alt="" /> : <Package size={18} />}</div>
+                  <div className="store-cart-item-copy"><b>{item.product.productName || item.product.name}</b><small>{config?.currency || 'NGN'} {Number(item.product.onlinePrice ?? item.product.price ?? 0).toLocaleString('en-NG')}</small></div>
+                  <div className="store-quantity"><button type="button" onClick={() => updateCart(item.productId, -1)}><Minus size={13} /></button><b>{item.quantity}</b><button type="button" onClick={() => updateCart(item.productId, 1)}><Plus size={13} /></button></div>
                 </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: '#718096'
-                  }}
-                >
-                  {config?.currency || 'NGN'} {Number(item.product?.onlinePrice ?? item.product?.price ?? 0).toLocaleString('en-NG')}
-                </div>
+              ))}
+            </div>
+            <div className="store-checkout">
+              <label><span>Full name</span><input value={customer.name} onChange={(event) => setCustomer({ ...customer, name: event.target.value })} placeholder="Your name" /></label>
+              <div className="store-checkout-grid">
+                <label><span>Email</span><input type="email" value={customer.email} onChange={(event) => setCustomer({ ...customer, email: event.target.value })} placeholder="you@example.com" /></label>
+                <label><span>Phone</span><input value={customer.phone} onChange={(event) => setCustomer({ ...customer, phone: event.target.value })} placeholder="+234" /></label>
               </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10
-                }}
-              >
-                <button
-                  onClick={() => updateCart(item.productId, -1)}
-                  style={{
-                    padding: '6px 10px',
-                    borderRadius: 8,
-                    border: '1px solid #e2e8f0',
-                    background: '#fff',
-                    cursor: 'pointer',
-                    fontSize: 13,
-                    color: '#e53e3e',
-                    transition: 'background 0.2s ease'
-                  }}
-                >
-                  -
-                </button>
-                <span
-                  style={{
-                    minWidth: 30,
-                    textAlign: 'center',
-                    fontWeight: 600,
-                    fontSize: 14
-                  }}
-                >
-                  {item.quantity}
-                </span>
-                <button
-                  onClick={() => updateCart(item.productId, 1)}
-                  style={{
-                    padding: '6px 10px',
-                    borderRadius: 8,
-                    border: '1px solid #e2e8f0',
-                    background: '#fff',
-                    cursor: 'pointer',
-                    fontSize: 13,
-                    color: '#38a169',
-                    transition: 'background 0.2s ease'
-                  }}
-                >
-                  +
-                </button>
+              <div className="store-checkout-grid">
+                <label><span>Fulfilment</span><select value={deliveryMode} onChange={(event) => setDeliveryMode(event.target.value as 'pickup' | 'delivery')}><option value="delivery">Delivery</option><option value="pickup">Pickup</option></select></label>
+                {deliveryMode === 'delivery' && <label><span>Delivery zone</span><select value={deliveryZone} onChange={(event) => setDeliveryZone(event.target.value)}><option value="">Choose zone</option>{(config?.deliveryZones || []).map((zone: any) => <option key={zone.id || zone.name} value={zone.id || zone.name}>{zone.name} · {config?.currency || 'NGN'} {Number(zone.fee || 0).toLocaleString('en-NG')}</option>)}</select></label>}
               </div>
+              {deliveryMode === 'delivery' && <label><span>Delivery address</span><input value={customer.address} onChange={(event) => setCustomer({ ...customer, address: event.target.value })} placeholder="Street, area, landmark" /></label>}
+              <label>
+                <span>Payment method</span>
+                <select
+                  value={paymentMethod}
+                  onChange={(event) => setPaymentMethod(event.target.value)}
+                >
+                  {(enabledPayments.includes('paystack') || enabledPayments.includes('card')) && (
+                    <option value={enabledPayments.includes('card') ? 'card' : 'paystack'}>
+                      Card - {enabledPayments.includes('card') ? 'Monnify' : 'Paystack'}
+                    </option>
+                  )}
+                  {enabledPayments.includes('monnify_card') && (
+                    <option value="monnify_card">Card - Monnify</option>
+                  )}
+                  {(enabledPayments.includes('transfer') || enabledPayments.includes('monnify_transfer')) && (
+                    <option value={enabledPayments.includes('transfer') ? 'transfer' : 'monnify_transfer'}>
+                      Bank transfer - Monnify
+                    </option>
+                  )}
+                  {(enabledPayments.includes('cod') || enabledPayments.includes('cash_on_delivery')) && (
+                    <option value={enabledPayments.includes('cod') ? 'cod' : 'cash_on_delivery'}>
+                      Pay on delivery - Cash
+                    </option>
+                  )}
+                </select>
+              </label>
+              <div className="store-total-row"><span>Subtotal</span><b>{config?.currency || 'NGN'} {cartTotal.toLocaleString('en-NG')}</b></div>
+              {deliveryFee > 0 && <div className="store-total-row"><span>Delivery</span><b>{config?.currency || 'NGN'} {deliveryFee.toLocaleString('en-NG')}</b></div>}
+              <button className="store-checkout-button" type="button" disabled={submitting} onClick={() => void placeOrder()}>{submitting ? <><LoaderCircle className="spin" size={16} /> Processing</> : <>Checkout · {config?.currency || 'NGN'} {(cartTotal + deliveryFee).toLocaleString('en-NG')} <ArrowRight size={17} /></>}</button>
             </div>
-          ))}
-
-          {cartItems.length > 0 && (
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontWeight: 700,
-                fontSize: 15,
-                marginTop: 20,
-                paddingTop: 16,
-                borderTop: '1px solid #f1f1f1'
-              }}
-            >
-              <span>Total</span>
-              <span
-                style={{
-                  color: themeColor,
-                  fontSize: 18
-                }}
-              >
-                {config?.currency || 'NGN'} {cartTotal.toLocaleString('en-NG')}
-              </span>
-            </div>
-          )}
-
-          {cartItems.length > 0 && (
-            <div style={{ marginTop: 24, padding: 20, background: '#faffff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
-              <input
-                placeholder="Name"
-                value={customer.name}
-                onChange={(e) => setCustomer({ ...customer, name: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  border: '1px solid #e2e8f0',
-                  marginBottom: 12,
-                  fontSize: 14,
-                  transition: 'border-color 0.2s ease'
-                }}
-              />
-              <input
-                placeholder="Email"
-                value={customer.email}
-                onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  border: '1px solid #e2e8f0',
-                  marginBottom: 12,
-                  fontSize: 14,
-                  transition: 'border-color 0.2s ease'
-                }}
-              />
-              <input
-                placeholder="Phone"
-                value={customer.phone}
-                onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  border: '1px solid #e2e8f0',
-                  marginBottom: 12,
-                  fontSize: 14,
-                  transition: 'border-color 0.2s ease'
-                }}
-              />
-              <select
-                value={deliveryMode}
-                onChange={(e) => setDeliveryMode(e.target.value as 'pickup' | 'delivery')}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  border: '1px solid #e2e8f0',
-                  marginBottom: 12,
-                  fontSize: 14,
-                  appearance: 'none',
-                  backgroundImage: 'url("data:image/svg+xml;charset=UTF-8,%3Csvg%20viewBox=%270%200%2016%2016%27%20%3Cpath%20fill=%23718096%20d=%27M7.28 3.72l2.96 2.96a1.22 1.22 0 0 0 1.72 0l2.96-2.96a1.22 1.22 0 1 0-1.72-1.72l-2.96 2.96-2.96-2.96a1.22 1.22 0 0 0-1.72 1.72l2.96 2.96-2.96 2.96a1.22 1.22 0 1 0 1.72 1.72z%27/%3E%3C/svg%3E")',
-                  backgroundRepeat: 'no-repeat',
-                  backgroundPosition: 'calc(100% - 12px) calc(0.5em + 2px)',
-                  backgroundSize: '12px 12px'
-                }}
-              >
-                <option value="pickup">Pickup</option>
-                <option value="delivery">Delivery</option>
-              </select>
-              {deliveryMode === 'delivery' && (
-                <>
-                  <select
-                    value={deliveryZone}
-                    onChange={(e) => setDeliveryZone(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: 10,
-                      border: '1px solid #e2e8f0',
-                      marginBottom: 12,
-                      fontSize: 14,
-                      appearance: 'none',
-                      backgroundImage: 'url("data:image/svg+xml;charset=UTF-8,%3Csvg%20viewBox=%270%200%2016%2016%27%20%3Cpath%20fill=%23718096%20d=%27M7.28 3.72l2.96 2.96a1.22 1.22 0 0 0 1.72 0l2.96-2.96a1.22 1.22 0 1 0 1.72 0l2.96-2.96a1.22 1.22 0 1 0-1.72-1.72l-2.96 2.96-2.96-2.96a1.22 1.22 0 0 0-1.72 1.72l2.96 2.96-2.96 2.96a1.22 1.22 0 1 0 1.72 1.72z%27/%3E%3C/svg%3E")',
-                      backgroundRepeat: 'no-repeat',
-                      backgroundPosition: 'calc(100% - 12px) calc(0.5em + 2px)',
-                      backgroundSize: '12px 12px'
-                    }}
-                  >
-                    <option value="">Choose delivery zone</option>
-                    {(config?.deliveryZones || []).map((zone: any) => (
-                      <option
-                        key={zone.id || zone.name}
-                        value={zone.id || zone.name}
-                      >
-                        {zone.name} — {config?.currency || 'NGN'} {Number(zone.fee || 0).toLocaleString('en-NG')}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    placeholder="Delivery address"
-                    value={customer.address}
-                    onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: 10,
-                      border: '1px solid #e2e8f0',
-                      marginBottom: 12,
-                      fontSize: 14,
-                      transition: 'border-color 0.2s ease'
-                    }}
-                  />
-                </>
-              )}
-              <p
-                style={{
-                  fontSize: 12,
-                  color: '#718096',
-                  margin: 0,
-                  marginBottom: 16
-                }}
-              >
-                Payment via Paystack
-              </p>
-              <button
-                onClick={placeOrder}
-                disabled={submitting}
-                style={{
-                  width: '100%',
-                  padding: '12px 20px',
-                  borderRadius: 12,
-                  border: 'none',
-                  background: '#38a169',
-                  color: '#fff',
-                  cursor: 'pointer',
-                  fontWeight: 700,
-                  fontSize: 15,
-                  marginTop: 4,
-                  transition: 'background 0.2s ease',
-                  boxShadow: '0 4px 12px rgba(56, 161, 105, 0.3)'
-                }}
-              >
-                {submitting ? 'Placing order...' : 'Checkout with Paystack'}
-              </button>
-            </div>
-          )}
-        </aside>
-      </div>
+          </>
+        )}
+      </aside>
     </main>
+  )
+}
+
+function productImage(product: StoreProduct) {
+  if (Array.isArray(product.images) && product.images[0]?.url) return product.images[0].url
+  if (Array.isArray(product.images) && typeof product.images[0] === 'string') return product.images[0]
+  if (typeof product.images === 'string') return product.images
+  return ''
+}
+
+function StoreProductCard({ product, config, quantity, onAdd }: { product: StoreProduct; config: any; quantity: number; onAdd: () => void }) {
+  const id = String(product.productId || product.id || '')
+  const image = productImage(product)
+  const canBuy = product.isPurchasable && product.available && !product.isPrescriptionRequired
+  return (
+    <article className="store-product-card">
+      <div className="store-product-image">
+        {image ? <img src={image} alt={product.productName || product.name || 'Product'} /> : <div className="store-product-placeholder"><Package size={34} /></div>}
+        {product.isFeatured && <span className="store-featured-badge">Featured</span>}
+        <button type="button" className="store-wishlist" aria-label="Save product"><Heart size={16} /></button>
+      </div>
+      <div className="store-product-copy">
+        <div><span>{product.isPrescriptionRequired ? 'Prescription required' : product.available ? `${product.stockQty || 0} in stock` : 'Unavailable'}</span><h3>{product.productName || product.name}</h3></div>
+        <b>{config?.currency || 'NGN'} {Number(product.onlinePrice ?? product.price ?? 0).toLocaleString('en-NG')}</b>
+      </div>
+      {canBuy ? (
+        <button type="button" className="store-add-button" onClick={onAdd}><ShoppingBag size={15} />{quantity ? `Add another · ${quantity}` : 'Add to bag'}<ArrowRight size={15} /></button>
+      ) : <button type="button" className="store-add-button disabled" disabled>{product.isPrescriptionRequired ? 'Prescription required' : 'Unavailable'}</button>}
+    </article>
   )
 }

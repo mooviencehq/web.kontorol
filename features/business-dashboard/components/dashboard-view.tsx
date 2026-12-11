@@ -37,6 +37,7 @@ import { WorkspaceSidebar } from './workspace-sidebar'
 import WorkspaceModuleView from './workspace-module-view'
 import { DashboardActionDialog, type SearchRecord } from './dashboard-action-dialog'
 import { dashboardService } from '@/services/dashboard.service'
+import { businessService } from '@/services/business.service'
 import { orderService } from '@/services/order.service'
 import { customerService, productService } from '@/services'
 import { tenantService } from '@/services/tenant.service'
@@ -86,6 +87,7 @@ function DashboardHeader({
   userInitials,
   onOpenMenu,
   onOpenDialog,
+  businessLogo,
 }: {
   tenantName: string
   selectedBranchName: string
@@ -93,6 +95,7 @@ function DashboardHeader({
   userInitials: string
   onOpenMenu: () => void
   onOpenDialog: (dialog: string) => void
+  businessLogo?: string
 }) {
   return (
     <header className="dash-header">
@@ -103,7 +106,11 @@ function DashboardHeader({
         <div className="header-divider" />
         <button className="icon-button" type="button" aria-label="Open notifications" aria-haspopup="dialog" onClick={() => onOpenDialog('Notifications')}><Bell size={18} /></button>
         <div className="header-divider" />
-        <button className="header-avatar" type="button" aria-label="Open profile" aria-haspopup="dialog" onClick={() => onOpenDialog('Your profile')}>{userInitials || 'U'}</button>
+        <button className="header-avatar" type="button" aria-label="Open profile" aria-haspopup="dialog" onClick={() => onOpenDialog('Your profile')}>
+          {businessLogo
+            ? <img src={businessLogo} alt={`${tenantName} logo`} />
+            : userInitials || 'U'}
+        </button>
       </div>
     </header>
   )
@@ -134,6 +141,18 @@ export default function DashboardView({
   const [isLoadingSearch, setIsLoadingSearch] = useState(false)
   const [searchError, setSearchError] = useState('')
   const searchRequestId = useRef(0)
+  const [businessLogo, setBusinessLogo] = useState('')
+
+  useEffect(() => {
+    if (!user?.tenantId) return
+    let active = true
+    businessService.get(user.tenantId).then((business) => {
+      if (active) setBusinessLogo(business.logoUrl || '')
+    }).catch(() => {
+      if (active) setBusinessLogo('')
+    })
+    return () => { active = false }
+  }, [user?.tenantId])
 
   useEffect(() => {
     if (!user) return
@@ -313,6 +332,7 @@ export default function DashboardView({
             section={section}
             tenantSlug={tenantSlug}
             tenantName={tenantName}
+            businessLogo={businessLogo}
           />
           <section className="dash-main">
             <DashboardHeader
@@ -322,6 +342,7 @@ export default function DashboardView({
               userInitials={initials(`${user.firstName || ''} ${user.lastName || ''}`)}
               onOpenMenu={() => setSidebarOpen(true)}
               onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
+              businessLogo={businessLogo}
             />
             <div className="dash-content">
               <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranch} branchId={selectedBranch || undefined} />
@@ -363,6 +384,7 @@ export default function DashboardView({
         section={section}
         tenantSlug={tenantSlug}
         tenantName={tenantName}
+        businessLogo={businessLogo}
       />
       <section className="dash-main">
         <DashboardHeader
@@ -372,6 +394,7 @@ export default function DashboardView({
           userInitials={initials(`${user.firstName || ''} ${user.lastName || ''}`)}
           onOpenMenu={() => setSidebarOpen(true)}
           onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
+          businessLogo={businessLogo}
         />
         <div className="dash-content">
           <div className="dash-page-heading">

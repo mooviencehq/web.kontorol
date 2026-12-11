@@ -44,7 +44,7 @@ type WorkspaceModuleViewProps = {
 function createRows(records: readonly ModuleRowData[]): ModuleRow[] {
   return records.map((record) => ({
     ...record,
-    _rowId: record._backendId ?? crypto.randomUUID(),
+    _rowId: record._backendId?.trim() || crypto.randomUUID(),
   }))
 }
 
@@ -186,12 +186,25 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
     ],
     'online-store:Configure storefront': [
       { key: 'storeName', label: 'Store name', type: 'text' },
-      { key: 'heroTitle', label: 'Hero title', type: 'text', required: false },
+      { key: 'heroTitle', label: 'Hero headline', type: 'text', required: false },
       { key: 'description', label: 'Store description', type: 'textarea', required: false },
-      { key: 'themeColor', label: 'Theme color', type: 'color', required: false },
-      { key: 'logoUrl', label: 'Logo', type: 'image', required: false },
-      { key: 'domain', label: 'Store domain', type: 'text', required: false },
+      { key: 'eyebrow', label: 'Hero eyebrow', type: 'text', required: false },
+      { key: 'announcement', label: 'Top announcement', type: 'text', required: false },
+      { key: 'themeColor', label: 'Primary theme color', type: 'color', required: false },
+      { key: 'accentColor', label: 'Accent color', type: 'color', required: false },
+      { key: 'fontFamily', label: 'Typography', type: 'select', options: ['Inter, system-ui, sans-serif', 'Georgia, serif', 'Arial, sans-serif', 'Trebuchet MS, sans-serif'], required: false },
+      { key: 'logoUrl', label: 'Store logo', type: 'image', required: false },
+      { key: 'coverImageUrl', label: 'Hero cover image', type: 'image', required: false },
+      { key: 'domain', label: 'Custom domain', type: 'text', required: false },
+      { key: 'fulfilmentBranchId', label: 'Fulfilment outlet ID', type: 'text', required: false },
       { key: 'currency', label: 'Currency', type: 'text', required: false },
+      { key: 'paymentMethods', label: 'Payment method', type: 'textarea', required: false },
+      { key: 'deliveryZones', label: 'Delivery zone', type: 'textarea', required: false },
+      { key: 'featuredLabel', label: 'Featured section label', type: 'text', required: false },
+      { key: 'footerText', label: 'Footer text', type: 'textarea', required: false },
+      { key: 'instagram', label: 'Instagram URL', type: 'text', required: false },
+      { key: 'facebook', label: 'Facebook URL', type: 'text', required: false },
+      { key: 'tiktok', label: 'TikTok URL', type: 'text', required: false },
       { key: 'status', label: 'Publish status', type: 'select', options: ['draft', 'active'] },
     ],
     'online-store:Add delivery zone': [
@@ -1071,6 +1084,11 @@ export default function WorkspaceModuleView({
   const [publishedProductIds, setPublishedProductIds] = useState<Set<string>>(new Set())
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set())
   const [isUploadingImage, setIsUploadingImage] = useState(false)
+  const [editingSetting, setEditingSetting] = useState<string | null>(null)
+  const [settingDraft, setSettingDraft] = useState('')
+  const [isSavingSetting, setIsSavingSetting] = useState(false)
+  const [cmsPaymentMethod, setCmsPaymentMethod] = useState('')
+  const [cmsDeliveryZone, setCmsDeliveryZone] = useState('')
   // A selected outlet only means the module cannot be *filtered* by it. Its
   // records and actions are tenant-wide, so they stay writable.
   const readOnly = Boolean(forcedReadOnly ?? role === 'auditor')
@@ -1259,15 +1277,38 @@ export default function WorkspaceModuleView({
     if (section === 'online-store' && action === 'Configure storefront') {
       void onlineStoreService.config().then((cfg) => {
         if (!cfg) return
+        const cms = cfg.cms && typeof cfg.cms === 'object' ? cfg.cms : {}
+        const socialLinks = cms.socialLinks && typeof cms.socialLinks === 'object' ? cms.socialLinks : {}
+        const paymentMethods = Array.isArray(cfg.paymentMethods) ? cfg.paymentMethods : []
+        setCmsPaymentMethod(String(paymentMethods[0] || ''))
+        const deliveryZones = Array.isArray(cfg.deliveryZones) ? cfg.deliveryZones : []
+        setCmsDeliveryZone(String(deliveryZones[0]?.id || deliveryZones[0]?.name || ''))
         setFormValues((current) => ({
           ...current,
           storeName: cfg.storeName ?? current.storeName,
           heroTitle: cfg.heroTitle ?? current.heroTitle,
           description: cfg.description ?? current.description,
+          eyebrow: cms.eyebrow ?? current.eyebrow,
+          announcement: cms.announcement ?? current.announcement,
           themeColor: cfg.themeColor ?? current.themeColor,
+          accentColor: cfg.accentColor ?? cfg.themeColor ?? current.accentColor,
+          fontFamily: cfg.fontFamily ?? current.fontFamily,
           logoUrl: cfg.logoUrl ?? current.logoUrl,
+          coverImageUrl: cfg.coverImageUrl ?? current.coverImageUrl,
           domain: cfg.domain ?? current.domain,
+          fulfilmentBranchId: cfg.fulfilmentBranchId ?? current.fulfilmentBranchId,
           currency: cfg.currency ?? current.currency,
+          paymentMethods: Array.isArray(cfg.paymentMethods)
+            ? JSON.stringify(cfg.paymentMethods, null, 2)
+            : (current.paymentMethods || ''),
+          deliveryZones: Array.isArray(cfg.deliveryZones)
+            ? JSON.stringify(cfg.deliveryZones, null, 2)
+            : (current.deliveryZones || ''),
+          featuredLabel: cms.featuredLabel ?? current.featuredLabel,
+          footerText: cms.footerText ?? current.footerText,
+          instagram: socialLinks.instagram ?? current.instagram,
+          facebook: socialLinks.facebook ?? current.facebook,
+          tiktok: socialLinks.tiktok ?? current.tiktok,
           status: cfg.status ?? current.status,
         }))
       }).catch(() => {})
@@ -1495,6 +1536,9 @@ export default function WorkspaceModuleView({
                     && !['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter', 'status'].includes(row.setting)),
                 )
                 const hasActions = Boolean(rowActions.length || (crud?.update && row._backendId) || (crud?.remove && row._backendId))
+                const canEditSetting = section === 'settings'
+                  && ['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter', 'status'].includes(row.setting)
+                const isEditingSetting = editingSetting === row._rowId
                 return (
                   <tr key={row._rowId}>
                     {config.columns.map((column) => (
@@ -1503,21 +1547,70 @@ export default function WorkspaceModuleView({
                         data-label={column.label}
                         aria-label={`${column.label}: ${row[column.key] || '—'}`}
                       >
-                        {column.key.toLowerCase().includes('status') || column.key === 'condition' || column.key === 'visibility' || column.key === 'sync'
+                        {section === 'settings' && column.key === 'value' && isEditingSetting
+                          ? <input
+                              className="setting-inline-input"
+                              value={settingDraft}
+                              onChange={(event) => setSettingDraft(event.target.value)}
+                              aria-label={`Edit ${row.setting}`}
+                              autoFocus
+                            />
+                          : column.key.toLowerCase().includes('status') || column.key === 'condition' || column.key === 'visibility' || column.key === 'sync'
                           ? <span className={`status-pill ${/active|connected|complete|visible|available|fulfilled|open|in stock/i.test(row[column.key] ?? '') ? 'green' : 'amber'}`}><i />{row[column.key] || '—'}</span>
                           : row[column.key] || '—'}
                       </td>
                     ))}
                     <td className="action-cell">
-                      <button
-                        className="more-button row-more"
-                        type="button"
-                        aria-label={`Actions for ${row[config.columns[0]?.key] ?? config.title}`}
-                        aria-expanded={openMenuId === row._rowId}
-                        onClick={(event) => toggleRowMenu(event, row._rowId, 1 + (!readOnly ? rowActions.length + Number(Boolean(crud?.update && row._backendId)) + Number(Boolean(crud?.remove && row._backendId)) : 0))}
-                      >
-                        <Ellipsis size={18} />
-                      </button>
+                      {section === 'settings' && canEditSetting && isEditingSetting ? (
+                        <div className="setting-inline-actions">
+                          <button
+                            type="button"
+                            className="primary-button"
+                            disabled={isSavingSetting}
+                            onClick={async () => {
+                              if (!settingDraft.trim()) {
+                                setToast('Enter a value before saving.')
+                                return
+                              }
+                              setIsSavingSetting(true)
+                              try {
+                                await executeModuleAction(section, 'Edit setting', row, { value: settingDraft.trim() }, queryContext)
+                                await refreshRows()
+                                setEditingSetting(null)
+                                setSettingDraft('')
+                                setToast(`${row.setting} saved.`)
+                              } catch (error) {
+                                setToast(errorMessage(error))
+                              } finally {
+                                setIsSavingSetting(false)
+                              }
+                            }}
+                          >{isSavingSetting ? 'Saving…' : 'Save'}</button>
+                          <button type="button" className="outline-button" disabled={isSavingSetting} onClick={() => {
+                            setEditingSetting(null)
+                            setSettingDraft('')
+                          }}>Cancel</button>
+                        </div>
+                      ) : section === 'settings' && canEditSetting ? (
+                        <button
+                          type="button"
+                          className="outline-button setting-edit-button"
+                          onClick={() => {
+                            setEditingSetting(row._rowId)
+                            setSettingDraft(row.value || '')
+                          }}
+                        ><Pencil size={13} /> Edit</button>
+                      ) : (
+                        <button
+                          className="more-button row-more"
+                          type="button"
+                          aria-label={`Actions for ${row[config.columns[0]?.key] ?? config.title}`}
+                          aria-expanded={openMenuId === row._rowId}
+                          onClick={(event) => toggleRowMenu(event, row._rowId, 1 + (!readOnly ? rowActions.length + Number(Boolean(crud?.update && row._backendId)) + Number(Boolean(crud?.remove && row._backendId)) : 0))}
+                        >
+                          <Ellipsis size={18} />
+                        </button>
+                      )}
                       {openMenuId === row._rowId && menuPosition && typeof document !== 'undefined' && createPortal(
                         <div
                           className="row-menu"
@@ -1567,7 +1660,12 @@ export default function WorkspaceModuleView({
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !isSaving) setDialog(null)
         }}>
-          <section className="action-dialog workspace-crud-dialog" role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title">
+          <section
+            className={`action-dialog workspace-crud-dialog ${dialog.kind === 'action' && dialog.action === 'Configure storefront' ? 'storefront-cms-dialog' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="workspace-dialog-title"
+          >
             <button className="dialog-close" type="button" aria-label="Close dialog" disabled={isSaving} onClick={() => setDialog(null)}><X size={18} /></button>
             <div className="dialog-icon"><Ellipsis size={19} /></div>
             <h2 id="workspace-dialog-title">{activeDialogTitle}</h2>
@@ -1709,7 +1807,52 @@ export default function WorkspaceModuleView({
                         : getCrudFormFields(config, section, dialog.kind)).map((item) => (
                         <label className={item.type === 'textarea' ? 'workspace-form-wide' : ''} key={item.key}>
                           <span>{item.label}</span>
-                          {item.type === 'images' ? (
+                          {section === 'online-store' && dialog.kind === 'action' && dialog.action === 'Configure storefront' && item.key === 'paymentMethods' ? (
+                            <select
+                              value={cmsPaymentMethod}
+                              onChange={(event) => {
+                                setCmsPaymentMethod(event.target.value)
+                                setFormValues((current) => ({
+                                  ...current,
+                                  paymentMethods: JSON.stringify([event.target.value]),
+                                }))
+                              }}
+                            >
+                              <option value="">Select payment method</option>
+                              <option value="paystack">Paystack card</option>
+                              <option value="monnify_card">Monnify card</option>
+                              <option value="monnify_transfer">Monnify bank transfer</option>
+                              <option value="cash_on_delivery">Cash on delivery</option>
+                              <option value="card">Card (legacy)</option>
+                              <option value="transfer">Bank transfer (legacy)</option>
+                              <option value="cod">Cash on delivery (legacy)</option>
+                            </select>
+                          ) : section === 'online-store' && dialog.kind === 'action' && dialog.action === 'Configure storefront' && item.key === 'deliveryZones' ? (
+                            <select
+                              value={cmsDeliveryZone}
+                              onChange={(event) => setCmsDeliveryZone(event.target.value)}
+                            >
+                              <option value="">Select delivery zone</option>
+                              {(() => {
+                                try {
+                                  const zones = JSON.parse(formValues.deliveryZones || '[]')
+                                  return Array.isArray(zones)
+                                    ? zones.map((zone: any) => (
+                                        <option
+                                          key={zone.id || zone.name}
+                                          value={String(zone.id || zone.name || '')}
+                                        >
+                                          {zone.name || zone.id || 'Unnamed zone'}
+                                          {zone.fee !== undefined ? ` - ₦${Number(zone.fee || 0).toLocaleString('en-NG')}` : ''}
+                                        </option>
+                                      ))
+                                    : null
+                                } catch {
+                                  return null
+                                }
+                              })()}
+                            </select>
+                          ) : item.type === 'images' ? (
                             <>
                               <textarea
                                 value={formValues[item.key] ?? ''}

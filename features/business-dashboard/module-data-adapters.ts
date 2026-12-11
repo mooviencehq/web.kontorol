@@ -809,14 +809,41 @@ export async function executeModuleAction(
     return
   }
   if (section === 'online-store' && action === 'Configure storefront') {
+    let paymentMethods: unknown = values.paymentMethods ? JSON.parse(values.paymentMethods) : undefined
+    let deliveryZones: unknown = values.deliveryZones ? JSON.parse(values.deliveryZones) : undefined
+    if (values.paymentMethods) {
+      try { paymentMethods = JSON.parse(values.paymentMethods) } catch { throw new Error('Payment methods must be valid JSON.') }
+    }
+    if (values.deliveryZones) {
+      try { deliveryZones = JSON.parse(values.deliveryZones) } catch { throw new Error('Delivery zones must be valid JSON.') }
+    }
     await onlineStoreService.updateConfig({
       storeName: values.storeName,
       heroTitle: values.heroTitle,
       description: values.description,
       themeColor: values.themeColor,
+      accentColor: values.accentColor,
+      fontFamily: values.fontFamily,
       logoUrl: values.logoUrl,
+      coverImageUrl: values.coverImageUrl,
       domain: values.domain,
+      fulfilmentBranchId: values.fulfilmentBranchId || undefined,
       currency: values.currency,
+      paymentMethods,
+      deliveryZones,
+      cms: {
+        eyebrow: values.eyebrow,
+        announcement: values.announcement,
+        featuredLabel: values.featuredLabel,
+        footerText: values.footerText,
+        layout: 'editorial',
+        sections: ['hero', 'featured', 'catalog', 'newsletter'],
+        socialLinks: {
+          instagram: values.instagram,
+          facebook: values.facebook,
+          tiktok: values.tiktok,
+        },
+      },
       status: values.status,
     })
     return
