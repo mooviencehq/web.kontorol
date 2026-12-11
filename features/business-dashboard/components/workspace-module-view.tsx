@@ -6,16 +6,18 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { workspaceModules, type ModuleConfig, type ModuleField, type ModuleRecord } from '../mock-module-data'
 import { useAuthStore } from '@/store/auth.store'
 import { offlinePosService, type OfflineCatalog, type OfflineSaleDraft } from '@/services/offline-pos.service'
-import { paymentService, posService } from '@/services'
+import { productService } from '@/services/product.service'
+import { paymentService, posService, onlineStoreService } from '@/services'
 import {
   executeModuleAction,
   fetchModuleRows,
   getModuleCrud,
   isModuleActionSupported,
-  supportsBranchFilter,
   type ModuleRowData,
   type ModuleQueryContext,
 } from '../module-data-adapters'
+import { platformAdminService } from '@/services/platform-admin.service'
+import { storageService } from '@/services/storage.service'
 import type { BusinessRole } from '../roles'
 
 type ModuleRow = ModuleRecord & ModuleRowData & { _rowId: string }
@@ -150,10 +152,21 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
         options: ['Business owner', 'Branch manager', 'Cashier / POS operator', 'Inventory officer', 'Accountant', 'Procurement officer', 'Sales representative', 'Auditor'],
       },
     ],
+    'online-store:Publish product': [
+      { key: 'productId', label: 'Product', type: 'select', optionsSource: 'products' },
+      { key: 'price', label: 'Online price', type: 'number', required: false },
+      { key: 'visibility', label: 'Visible online', type: 'select', options: ['Yes', 'No'] },
+      { key: 'purchasable', label: 'Purchasable online', type: 'select', options: ['Yes', 'No'] },
+    ],
     'online-store:Configure storefront': [
       { key: 'storeName', label: 'Store name', type: 'text' },
+      { key: 'heroTitle', label: 'Hero title', type: 'text', required: false },
+      { key: 'description', label: 'Store description', type: 'textarea', required: false },
+      { key: 'themeColor', label: 'Theme color', type: 'color', required: false },
+      { key: 'logoUrl', label: 'Logo', type: 'image', required: false },
       { key: 'domain', label: 'Store domain', type: 'text', required: false },
       { key: 'currency', label: 'Currency', type: 'text', required: false },
+      { key: 'status', label: 'Publish status', type: 'select', options: ['draft', 'active'] },
     ],
     'online-store:Add delivery zone': [
       { key: 'zones', label: 'Delivery zones (JSON array)', type: 'textarea' },
@@ -169,6 +182,7 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
       { key: 'to', label: 'To date', type: 'date', required: false },
     ],
   }
+  if (action === 'Create category') return config.fields
   const customFields = actionFields[`${section}:${action}`]
   if (customFields) return customFields
   if (!isRowAction && /^(add|create|new|open|invite|connect|receive)/i.test(action)) {
@@ -986,6 +1000,7 @@ export default function WorkspaceModuleView({
 }: WorkspaceModuleViewProps) {
   const config = suppliedConfig ?? workspaceModules[section]
   const authenticatedTenantId = useAuthStore((state) => state.user?.tenantId)
+  const tenantSlug = useAuthStore((state) => state.user?.tenantSlug)
   const queryContext = useMemo<ModuleQueryContext>(() => ({
     tenantId: tenantId ?? authenticatedTenantId,
     branchId,
@@ -999,12 +1014,51 @@ export default function WorkspaceModuleView({
   const [dialog, setDialog] = useState<DialogState>(null)
   const [formValues, setFormValues] = useState<Record<string, string>>({})
   const [toast, setToast] = useState('')
-  const branchFilterUnavailable = Boolean(branchId && !supportsBranchFilter(section))
+  const [dynamicOptions, setDynamicOptions] = useState<{ categories: { value: string; label: string }[]; tenants: { value: string; label: string }[]; products: { value: string; label: string }[] }>({ categories: [], tenants: [], products: [] })
+  const [storefrontProducts, setStorefrontProducts] = useState<any[]>([])
+  const [publishedProductIds, setPublishedProductIds] = useState<Set<string>>(new Set())
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set())
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
   // A selected outlet only means the module cannot be *filtered* by it. Its
   // records and actions are tenant-wide, so they stay writable.
   const readOnly = Boolean(forcedReadOnly ?? role === 'auditor')
   const canRecord = !forcedReadOnly && role !== 'auditor'
   const crud = getModuleCrud(section, queryContext)
+
+  useEffect(() => {
+    const needsCategories = config.fields.some((field) => field.optionsSource === 'categories')
+    const needsTenants = config.fields.some((field) => field.optionsSource === 'tenants')
+    if (needsCategories) {
+      productService.categories().then((result: any) => {
+        const list = Array.isArray(result) ? result : Array.isArray(result?.categories) ? result.categories : []
+        setDynamicOptions((current) => ({
+          ...current,
+          categories: list.map((item: any) => ({ value: String(item.id), label: item.name })),
+        }))
+      }).catch(() => {})
+    }
+    if (needsTenants) {
+      platformAdminService.tenants({ limit: 100 }).then((result: any) => {
+        const items = Array.isArray(result?.items) ? result.items : Array.isArray(result) ? result : []
+        setDynamicOptions((current) => ({
+          ...current,
+          tenants: items.map((item: any) => ({ value: String(item.id), label: item.name || item.slug || item.id })),
+        }))
+      }).catch(() => {})
+    }
+    if (section === 'online-store') {
+      productService.list({ limit: 100 }).then((result: any) => {
+        const items = Array.isArray(result) ? result : Array.isArray(result?.products) ? result.products : Array.isArray(result?.items) ? result.items : []
+        setDynamicOptions((current) => ({
+          ...current,
+          products: items.map((item: any) => ({ value: String(item.id), label: item.name || item.sku || item.id })),
+        }))
+      }).catch(() => {})
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config, section])
+
+
 
   const refreshRows = useCallback(async () => {
     const data = await fetchModuleRows(section, queryContext)
@@ -1067,8 +1121,35 @@ export default function WorkspaceModuleView({
   }
 
   function openActionDialog(action: string) {
-    setFormValues(createFormValues(getActionFormFields(config, section, action, false)))
+    const fields = getActionFormFields(config, section, action, false)
+    setFormValues(createFormValues(fields))
     setDialog({ kind: 'action', action })
+    if (section === 'online-store' && action === 'Configure storefront') {
+      void onlineStoreService.config().then((cfg) => {
+        if (!cfg) return
+        setFormValues((current) => ({
+          ...current,
+          storeName: cfg.storeName ?? current.storeName,
+          heroTitle: cfg.heroTitle ?? current.heroTitle,
+          description: cfg.description ?? current.description,
+          themeColor: cfg.themeColor ?? current.themeColor,
+          logoUrl: cfg.logoUrl ?? current.logoUrl,
+          domain: cfg.domain ?? current.domain,
+          currency: cfg.currency ?? current.currency,
+          status: cfg.status ?? current.status,
+        }))
+      }).catch(() => {})
+      void productService.list({ limit: 100 }).then((result: any) => {
+        const items = Array.isArray(result) ? result : Array.isArray(result?.products) ? result.products : Array.isArray(result?.items) ? result.items : []
+        setStorefrontProducts(items)
+      }).catch(() => {})
+      void onlineStoreService.list({ limit: 100 }).then((result: any) => {
+        const items = Array.isArray(result) ? result : Array.isArray(result?.items) ? result.items : Array.isArray(result?.products) ? result.products : []
+        const ids = new Set<string>(items.map((item: any) => String(item.productId)))
+        setPublishedProductIds(ids)
+        setSelectedProductIds(new Set(ids))
+      }).catch(() => {})
+    }
   }
 
   function openRowAction(action: string, row: ModuleRow) {
@@ -1106,11 +1187,23 @@ export default function WorkspaceModuleView({
           downloadCsv(config, visibleRows)
           setToast(`${config.title} exported as CSV.`)
         } else {
-          const globalAction = ['Configure storefront', 'Add delivery zone', 'Run report']
+          const globalAction = ['Configure storefront', 'Add delivery zone', 'Run report', 'Create category']
           if (!dialog.row && !globalAction.includes(dialog.action)) {
             throw new Error(`Select a record before running ${dialog.action.toLowerCase()}.`)
           }
           const result = await executeModuleAction(section, dialog.action, dialog.row, formValues, queryContext)
+          if (section === 'online-store' && dialog.action === 'Configure storefront') {
+            const toPublish = [...selectedProductIds].filter((id) => !publishedProductIds.has(id))
+            const toUnpublish = [...publishedProductIds].filter((id) => !selectedProductIds.has(id))
+            for (const id of toPublish) {
+              const product = storefrontProducts.find((item: any) => String(item.id) === id)
+              await onlineStoreService.publish({ productId: id, onlinePrice: Number(product?.sellingPrice ?? product?.price ?? 0), isVisible: true, isPurchasable: true })
+            }
+            for (const id of toUnpublish) {
+              await onlineStoreService.unpublish({ productId: id })
+            }
+            setPublishedProductIds(new Set(selectedProductIds))
+          }
           if (result !== undefined) {
             downloadJson(`${config.title}-${dialog.action}`, result)
           }
@@ -1193,14 +1286,10 @@ export default function WorkspaceModuleView({
       )}
 
       {loadError && <p className="module-error" role="alert">Could not load live data: {loadError}</p>}
-      {branchFilterUnavailable && (
-        <p role="status">This module is not filtered by outlet — it always shows tenant-wide records, and the outlet you picked does not limit what you can do here.</p>
-      )}
 
       <div className="module-summary-cards">
         <article className="kpi-card"><span>Total records</span><b>{rows.length}</b><small>From the authenticated API</small></article>
         <article className="kpi-card"><span>Needs attention</span><b>{attentionCount}</b><small>{chartColumn?.label ?? 'Records'} flagged for follow-up</small></article>
-        <article className="kpi-card"><span>Current scope</span><b className="module-summary-label">{branchId && supportsBranchFilter(section) ? branch ?? 'Selected branch' : 'Tenant-wide'}</b><small>Live workspace data</small></article>
       </div>
 
       <section className="panel module-chart-panel" aria-label={`${config.title} overview chart`}>
@@ -1223,11 +1312,18 @@ export default function WorkspaceModuleView({
       <section className="panel workspace-module-panel">
         <div className="panel-heading">
           <div><h2>{config.title} register</h2><p>Search, review, and manage live records.</p></div>
-          {!readOnly && (
-            <button className="outline-button" type="button" onClick={() => openActionDialog('Export CSV')}>
-              <ArrowDownToLine size={14} /> Export
-            </button>
-          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            {section === 'online-store' && tenantSlug && (
+              <a className="outline-button" href={`/store/${tenantSlug}`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+                View store
+              </a>
+            )}
+            {!readOnly && (
+              <button className="outline-button" type="button" onClick={() => openActionDialog('Export CSV')}>
+                <ArrowDownToLine size={14} /> Export
+              </button>
+            )}
+          </div>
         </div>
         <div className="section-tools">
           <div className="table-search">
@@ -1263,7 +1359,7 @@ export default function WorkspaceModuleView({
                         aria-label={`${column.label}: ${row[column.key] || '—'}`}
                       >
                         {column.key.toLowerCase().includes('status') || column.key === 'condition' || column.key === 'visibility' || column.key === 'sync'
-                          ? <span className={`status-pill ${/active|connected|complete|visible|available|fulfilled|open/i.test(row[column.key] ?? '') ? 'green' : 'amber'}`}><i />{row[column.key] || '—'}</span>
+                          ? <span className={`status-pill ${/active|connected|complete|visible|available|fulfilled|open|in stock/i.test(row[column.key] ?? '') ? 'green' : 'amber'}`}><i />{row[column.key] || '—'}</span>
                           : row[column.key] || '—'}
                       </td>
                     ))}
@@ -1323,7 +1419,23 @@ export default function WorkspaceModuleView({
               <>
                 <p>Details returned by the authenticated API.</p>
                 <dl className="record-detail-list">
-                  {config.fields.map((item) => <div key={item.key}><dt>{item.label}</dt><dd>{dialog.row[item.key] || '—'}</dd></div>)}
+                  {config.fields.map((item) => (
+                    <div key={item.key}>
+                      <dt>{item.label}</dt>
+                      <dd>
+                        {item.key === 'images' ? (
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            {(dialog.row[item.key] || '').split(/[\n,]/).map((url: string) => url.trim()).filter(Boolean).map((url: string) => (
+                              <img key={url} src={url} alt="Product" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 8, border: '1px solid #eee' }} />
+                            ))}
+                            {!(dialog.row[item.key] || '').trim() && '—'}
+                          </div>
+                        ) : (
+                          dialog.row[item.key] || '—'
+                        )}
+                      </dd>
+                    </div>
+                  ))}
                 </dl>
                 <div className="dialog-actions"><button className="primary-button" type="button" onClick={() => setDialog(null)}>Done</button></div>
               </>
@@ -1350,14 +1462,68 @@ export default function WorkspaceModuleView({
                         : getCrudFormFields(config, section, dialog.kind)).map((item) => (
                         <label className={item.type === 'textarea' ? 'workspace-form-wide' : ''} key={item.key}>
                           <span>{item.label}</span>
-                          {item.type === 'select' ? (
+                          {item.type === 'images' ? (
+                            <>
+                              <textarea
+                                value={formValues[item.key] ?? ''}
+                                rows={3}
+                                placeholder="One image URL per line"
+                                onChange={(event) => setFormValues((current) => ({ ...current, [item.key]: event.target.value }))}
+                              />
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                disabled={isUploadingImage}
+                                onChange={async (event) => {
+                                  const files = Array.from(event.target.files ?? [])
+                                  if (!files.length) return
+                                  setIsUploadingImage(true)
+                                  try {
+                                    const uploaded: string[] = []
+                                    for (const file of files) {
+                                      const formData = new FormData()
+                                      formData.append('file', file)
+                                      const result = await storageService.upload(formData)
+                                      if (result?.url) uploaded.push(result.url)
+                                    }
+                                    setFormValues((current) => ({
+                                      ...current,
+                                      [item.key]: [current[item.key] ?? '', ...uploaded].filter(Boolean).join('\n'),
+                                    }))
+                                  } catch (error) {
+                                    setToast(errorMessage(error))
+                                  } finally {
+                                    setIsUploadingImage(false)
+                                    event.target.value = ''
+                                  }
+                                }}
+                              />
+                              {isUploadingImage && <small>Uploading image…</small>}
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                                {(formValues[item.key] ?? '').split(/[\n,]/).map((url) => url.trim()).filter(Boolean).map((url) => (
+                                  <img key={url} src={url} alt="Product" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid #eee' }} />
+                                ))}
+                              </div>
+                            </>
+                          ) : item.type === 'select' ? (
                             <select
                               value={formValues[item.key] ?? ''}
                               required={item.required !== false}
                               onChange={(event) => setFormValues((current) => ({ ...current, [item.key]: event.target.value }))}
                             >
                               <option value="" disabled>Select {item.label.toLowerCase()}</option>
-                              {item.options?.map((option) => <option value={option} key={option}>{option}</option>)}
+                              {(item.optionsSource === 'categories'
+                                ? dynamicOptions.categories
+                                : item.optionsSource === 'tenants'
+                                  ? dynamicOptions.tenants
+                                  : item.optionsSource === 'products'
+                                    ? dynamicOptions.products
+                                    : (item.options ?? [])).map((option: any) => {
+                                  const value = typeof option === 'string' ? option : option.value
+                                  const label = typeof option === 'string' ? option : option.label
+                                  return <option value={value} key={value}>{label}</option>
+                                })}
                             </select>
                           ) : item.type === 'textarea' ? (
                             <textarea
@@ -1366,6 +1532,53 @@ export default function WorkspaceModuleView({
                               rows={3}
                               onChange={(event) => setFormValues((current) => ({ ...current, [item.key]: event.target.value }))}
                             />
+                          ) : item.type === 'color' ? (
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                              <input
+                                type="color"
+                                value={formValues[item.key] || '#7042c2'}
+                                onChange={(event) => setFormValues((current) => ({ ...current, [item.key]: event.target.value }))}
+                              />
+                              <input
+                                type="text"
+                                value={formValues[item.key] ?? ''}
+                                onChange={(event) => setFormValues((current) => ({ ...current, [item.key]: event.target.value }))}
+                              />
+                            </div>
+                          ) : item.type === 'image' ? (
+                            <>
+                              {formValues[item.key] ? (
+                                <img src={formValues[item.key]} alt="Logo preview" style={{ height: 48, marginBottom: 8 }} />
+                              ) : null}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={isUploadingImage}
+                                onChange={async (event) => {
+                                  const file = event.target.files?.[0]
+                                  if (!file) return
+                                  setIsUploadingImage(true)
+                                  try {
+                                    const formData = new FormData()
+                                    formData.append('file', file)
+                                    const result = await storageService.upload(formData)
+                                    if (result?.url) setFormValues((current) => ({ ...current, [item.key]: result.url }))
+                                  } catch (error) {
+                                    setToast(errorMessage(error))
+                                  } finally {
+                                    setIsUploadingImage(false)
+                                    event.target.value = ''
+                                  }
+                                }}
+                              />
+                              <input
+                                type="text"
+                                value={formValues[item.key] ?? ''}
+                                placeholder="Or paste image URL"
+                                onChange={(event) => setFormValues((current) => ({ ...current, [item.key]: event.target.value }))}
+                              />
+                              {isUploadingImage && <small>Uploading image…</small>}
+                            </>
                           ) : (
                             <input
                               type={item.type ?? 'text'}
@@ -1376,6 +1589,32 @@ export default function WorkspaceModuleView({
                           )}
                         </label>
                       ))}
+                    </div>
+                  )}
+                  {section === 'online-store' && dialog?.kind === 'action' && dialog.action === 'Configure storefront' && (
+                    <div style={{ marginTop: 16 }}>
+                      <h3 style={{ fontSize: 14, marginBottom: 8 }}>Products</h3>
+                      <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Click a product to add it to your storefront.</p>
+                      <div style={{ display: 'grid', gap: 8, maxHeight: 220, overflow: 'auto' }}>
+                        {storefrontProducts.map((product: any) => (
+                          <label key={product.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                            <input
+                              type="checkbox"
+                              checked={selectedProductIds.has(String(product.id))}
+                              onChange={(event) => {
+                                setSelectedProductIds((prev) => {
+                                  const next = new Set(prev)
+                                  if (event.target.checked) next.add(String(product.id))
+                                  else next.delete(String(product.id))
+                                  return next
+                                })
+                              }}
+                            />
+                            <span>{product.name} — {product.sellingPrice ?? product.price}</span>
+                          </label>
+                        ))}
+                        {storefrontProducts.length === 0 && <p style={{ fontSize: 12 }}>No products found.</p>}
+                      </div>
                     </div>
                   )}
                   <div className="dialog-actions">

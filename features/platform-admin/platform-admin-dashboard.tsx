@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Building2,
   CreditCard,
+  Package,
   FileBarChart,
   LayoutDashboard,
   LifeBuoy,
@@ -45,6 +46,7 @@ const navigation = [
   { id: 'analytics', label: 'Platform analytics', icon: FileBarChart },
   { id: 'settings', label: 'Global settings', icon: Settings },
   { id: 'support', label: 'Customer support', icon: LifeBuoy },
+  { id: 'system-products', label: 'System products', icon: Package },
   { id: 'audit', label: 'Activity & audit', icon: Activity },
 ]
 

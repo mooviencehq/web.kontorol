@@ -20,6 +20,8 @@ export interface Product {
   isFeatured?: boolean
   isPrescriptionRequired?: boolean
   imageUrl?: string
+  images?: string[]
+  attributes?: Record<string, any>
   active?: boolean
   createdAt?: string
   updatedAt?: string

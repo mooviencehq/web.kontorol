@@ -1345,6 +1345,11 @@
   .workspace-module-panel .workspace-data-table .row-menu {
     top: 27px;
     right: 0;
+    z-index: 9999;
+  }
+
+  .workspace-module-panel .table-scroll {
+    overflow: visible;
   }
 
   .workspace-module-panel .workspace-data-table tbody td.module-empty-state {

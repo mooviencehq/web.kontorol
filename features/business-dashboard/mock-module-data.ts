@@ -1,8 +1,9 @@
 export type ModuleField = {
   key: string
   label: string
-  type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea'
-  options?: readonly string[]
+  type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea' | 'images' | 'image' | 'color'
+  options?: readonly (string | { value: string; label: string })[]
+  optionsSource?: 'categories' | 'tenants' | 'products'
   required?: boolean
 }
 
@@ -80,7 +81,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
     columns: [
       { key: 'name', label: 'Product' },
       { key: 'sku', label: 'SKU / barcode' },
-      { key: 'categoryId', label: 'Category ID' },
+      { key: 'category', label: 'Category' },
       { key: 'price', label: 'Price' },
       { key: 'stock', label: 'Stock' },
       { key: 'visibility', label: 'Online status' },
@@ -88,9 +89,11 @@ export const workspaceModules: Record<string, ModuleConfig> = {
     fields: [
       field('name', 'Product name'),
       field('sku', 'SKU / barcode'),
-      field('categoryId', 'Category ID'),
-      field('price', 'Selling price', 'number'),
-      field('stock', 'On-hand quantity', 'number'),
+      { key: 'categoryId', label: 'Category', type: 'select', optionsSource: 'categories' },
+      field('description', 'Description', 'textarea'),
+      field('price', 'Price', 'number'),
+      field('color', 'Colour (optional)'),
+      field('images', 'Images', 'images'),
       field('visibility', 'Online visibility', 'select', ['Visible', 'Hidden', 'Featured', 'Prescription required']),
     ],
     actions: [],
@@ -103,10 +106,12 @@ export const workspaceModules: Record<string, ModuleConfig> = {
     columns: [
       { key: 'product', label: 'Product' },
       { key: 'sku', label: 'SKU' },
+      { key: 'category', label: 'Category' },
       { key: 'outlet', label: 'Outlet' },
       { key: 'onHand', label: 'On hand' },
       { key: 'reorder', label: 'Reorder at' },
-      { key: 'condition', label: 'Condition' },
+      { key: 'value', label: 'Stock value' },
+      { key: 'condition', label: 'Status' },
     ],
     fields: [
       field('product', 'Product'),
@@ -136,8 +141,6 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('email', 'Email address', 'email'),
       field('phone', 'Phone number'),
       field('group', 'Customer group', 'select', ['Retail', 'Wholesale', 'VIP']),
-      field('points', 'Loyalty points', 'number'),
-      field('balance', 'Outstanding balance', 'number'),
     ],
     actions: [],
     rowActions: ['Record customer payment', 'Download statement'],
@@ -150,7 +153,6 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       { key: 'name', label: 'Supplier' },
       { key: 'contact', label: 'Contact person' },
       { key: 'email', label: 'Email' },
-      { key: 'balance', label: 'Balance due' },
       { key: 'lastSupply', label: 'Last supplied' },
     ],
     fields: [
@@ -158,7 +160,6 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('contact', 'Contact person'),
       field('email', 'Email address', 'email'),
       field('phone', 'Phone number'),
-      field('balance', 'Balance due', 'number'),
     ],
     actions: [],
     rowActions: ['Record supplier payment', 'Download statement'],

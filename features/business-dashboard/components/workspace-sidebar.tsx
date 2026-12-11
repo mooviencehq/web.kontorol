@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Boxes, ChevronDown, Ellipsis, ShieldCheck } from 'lucide-react'
+import { Boxes, ChevronDown, Ellipsis, LogOut, ShieldCheck, User } from 'lucide-react'
 import {
   businessRoleLabels,
   getWorkspaceNavigation,
@@ -38,7 +38,9 @@ export function WorkspaceSidebar({
   const router = useRouter()
   const navigation = getWorkspaceNavigation(role)
   const authUser = useAuthStore((s) => s.user)
+  const logout = useAuthStore((s) => s.logout)
   const displayName = authUser ? [authUser.firstName, authUser.lastName].filter(Boolean).join(' ') || authUser.email || 'Account' : 'Account'
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const contextQuery = selectedBranch ? `?branch=${encodeURIComponent(selectedBranch)}` : ''
   const [branches, setBranches] = useState<Branch[]>([])
   const activeBranchName = branches.find((branch) => branch.id === selectedBranch || branch.name === selectedBranch)?.name
@@ -158,10 +160,20 @@ export function WorkspaceSidebar({
           <Link href="/auth/security" className="sidebar-security-link">
             <ShieldCheck size={14} /> Security &amp; sessions
           </Link>
-          <div className="sidebar-profile">
+          <div className="sidebar-profile" style={{ position: 'relative' }}>
             <div className="user-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</div>
             <div><b>{displayName}</b><small>{businessRoleLabels[role]}</small></div>
-            <button aria-label="Open profile" onClick={() => onOpenDialog('Your profile')}><Ellipsis size={19} /></button>
+            <button aria-label="Open profile menu" onClick={() => setProfileMenuOpen((open) => !open)}><Ellipsis size={19} /></button>
+            {profileMenuOpen && (
+              <div className="row-menu" style={{ right: 0, top: 44, width: 260, padding: 8 }}>
+                <button type="button" onClick={() => { setProfileMenuOpen(false); onOpenDialog('Your profile') }}><User size={13} /> Profile</button>
+                <div style={{ fontSize: 11, color: '#6b7280', padding: '6px 8px', wordBreak: 'break-all' }}>
+                  Store URL: /store/{tenantSlug}
+                </div>
+                <button type="button" onClick={() => { window.open(`/store/${tenantSlug}`, '_blank'); setProfileMenuOpen(false) }}>Open storefront</button>
+                <button type="button" className="danger-option" onClick={async () => { setProfileMenuOpen(false); await logout(); router.replace('/auth/login') }}><LogOut size={13} /> Logout</button>
+              </div>
+            )}
           </div>
         </div>
       </aside>

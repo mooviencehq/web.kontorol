@@ -8,6 +8,29 @@ const field = (
 ): MockField => ({ key, label, type, options })
 
 export const platformAdminModules: Record<string, MockModuleConfig> = {
+  'system-products': {
+    title: 'System products',
+    description: 'Manage product categories across every business on the platform.',
+    createLabel: 'Create category',
+    columns: [
+      { key: 'business', label: 'Business' },
+      { key: 'name', label: 'Category' },
+      { key: 'slug', label: 'Slug' },
+      { key: 'products', label: 'Products' },
+      { key: 'updated', label: 'Updated' },
+    ],
+    fields: [
+      { key: 'tenantId', label: 'Business', type: 'select', optionsSource: 'tenants' },
+      field('name', 'Category name'),
+      field('slug', 'Slug', 'text'),
+      field('description', 'Description', 'textarea'),
+      field('imageUrl', 'Image URL'),
+      field('sortOrder', 'Sort order', 'number'),
+    ],
+    actions: ['Create category'],
+    rowActions: [],
+    records: [],
+  },
   tenants: {
     title: 'Business directory',
     description: 'Create, review, suspend, and manage every tenant on the Kontorol platform.',

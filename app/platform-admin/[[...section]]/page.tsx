@@ -11,6 +11,7 @@ const validSections = new Set([
   'settings',
   'support',
   'audit',
+  'system-products',
 ])
 
 type PlatformAdminPageProps = {

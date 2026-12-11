@@ -28,6 +28,7 @@ function asArray(result: any): any[] {
   if (Array.isArray(result)) return result
   if (result && Array.isArray(result.items)) return result.items
   if (result && Array.isArray(result.products)) return result.products
+  if (result && Array.isArray(result.categories)) return result.categories
   if (result && Array.isArray(result.data)) return result.data
   throw new Error('The API returned an unexpected list response.')
 }
@@ -81,44 +82,60 @@ const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleR
     total: money(r.total ?? r.amount),
     status: text(r.status),
   })),
-  products: async (context) => rowsWithIds(asArray(await productService.list({
-    ...listParams,
-    ...(context?.tenantId ? { tenantId: context.tenantId } : {}),
-    ...(context?.branchId ? { branchId: context.branchId } : {}),
-  })), (r) => ({
-    name: text(r.name ?? r.productName),
-    sku: text(r.sku ?? r.barcode),
-    categoryId: text(r.categoryName ?? r.categoryId),
-    price: money(r.sellingPrice ?? r.price),
-    stock: text(r.stockQty ?? r.quantity ?? r.stock),
-    visibility: r.isPrescriptionRequired
-      ? 'Prescription required'
-      : r.isFeatured
-        ? 'Featured'
-        : r.isOnlineVisible === false
-          ? 'Hidden'
-          : r.isOnlineVisible === true
-            ? 'Visible'
-            : text(r.visibility),
-  })),
-  inventory: async (context) => rowsWithIds(asArray(await productService.list({
-    ...listParams,
-    ...(context?.tenantId ? { tenantId: context.tenantId } : {}),
-    ...(context?.branchId ? { branchId: context.branchId } : {}),
-  })), (r) => {
-    const stock = r.stockQty ?? r.quantity ?? r.stock
-    const reorder = r.reorderPoint ?? r.reorderLevel
-    return {
-      product: text(r.name ?? r.productName),
+  products: async (context) => {
+    let categories: any[] = []
+    try { categories = asArray(await productService.categories()) } catch { categories = [] }
+    const categoryNameById = new Map(categories.map((c: any) => [String(c.id), text(c.name)]))
+    return rowsWithIds(asArray(await productService.list({
+      ...listParams,
+      ...(context?.tenantId ? { tenantId: context.tenantId } : {}),
+      ...(context?.branchId ? { branchId: context.branchId } : {}),
+    })), (r) => ({
+      name: text(r.name ?? r.productName),
       sku: text(r.sku ?? r.barcode),
-      outlet: text(r.branchName ?? r.branchId),
-      onHand: text(stock),
-      reorder: text(reorder),
-      condition: r.lowStock === true || (stock != null && reorder != null && Number(stock) <= Number(reorder))
-        ? 'Low stock'
-        : '',
-    }
-  }),
+      category: categoryNameById.get(String(r.categoryId)) ?? text(r.categoryName ?? r.categoryId) ?? 'Uncategorised',
+      categoryId: text(r.categoryId),
+      price: money(r.sellingPrice ?? r.price),
+      stock: text(r.stockQty ?? r.quantity ?? r.stock),
+      visibility: r.isPrescriptionRequired
+        ? 'Prescription required'
+        : r.isFeatured
+          ? 'Featured'
+          : r.isOnlineVisible === false
+            ? 'Hidden'
+            : r.isOnlineVisible === true
+              ? 'Visible'
+              : text(r.visibility),
+    }))
+  },
+  inventory: async (context) => {
+    let categories: any[] = []
+    try { categories = asArray(await productService.categories()) } catch { categories = [] }
+    const categoryNameById = new Map(categories.map((c: any) => [String(c.id), text(c.name)]))
+    return rowsWithIds(asArray(await productService.list({
+      ...listParams,
+      ...(context?.tenantId ? { tenantId: context.tenantId } : {}),
+      ...(context?.branchId ? { branchId: context.branchId } : {}),
+    })), (r) => {
+      const stock = r.stockQty ?? r.quantity ?? r.stock
+      const reorder = r.reorderPoint ?? r.reorderLevel
+      const value = Number(stock ?? 0) * Number(r.costPrice ?? 0)
+      return {
+        product: text(r.name ?? r.productName),
+        sku: text(r.sku ?? r.barcode),
+        category: categoryNameById.get(String(r.categoryId)) ?? text(r.categoryName ?? r.categoryId) ?? 'Uncategorised',
+        outlet: text(r.branchName ?? (context?.branchId ? 'Selected outlet' : 'All outlets')),
+        onHand: text(stock),
+        reorder: text(reorder),
+        value: money(value),
+        condition: Number(stock ?? 0) <= 0
+          ? 'Out of stock'
+          : r.lowStock === true || (stock != null && reorder != null && Number(stock) <= Number(reorder))
+            ? 'Low stock'
+            : 'In stock',
+      }
+    })
+  },
   customers: async (context) => rowsWithIds(asArray(await customerService.list({
     ...listParams,
     ...(context?.branchId ? { branchId: context.branchId } : {}),
@@ -134,7 +151,6 @@ const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleR
     name: text(r.name),
     contact: text(r.contactPerson ?? r.contact),
     email: text(r.email),
-    balance: money(r.balance),
     lastSupply: text(r.lastSupply ?? r.updatedAt),
   })),
   purchases: async () => rowsWithIds(asArray(await purchasesService.list(listParams)), (r) => ({
@@ -253,6 +269,14 @@ const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleR
     priority: text(r.priority),
     status: text(r.status),
   })),
+  'system-products': async () => rowsWithIds(asArray(await platformAdminService.categories()), (r) => ({
+    business: text(r.tenantName ?? r.business),
+    name: text(r.name),
+    slug: text(r.slug),
+    products: text(r.productCount),
+    updated: text(r.updatedAt),
+    tenantId: text(r.tenantId),
+  })),
   analytics: async () => {
     const data = await platformAdminService.analytics()
     if (!Array.isArray(data?.reports)) throw new Error('The analytics API returned an unexpected response.')
@@ -305,30 +329,37 @@ function mapTeamRole(value: string): string {
 export function getModuleCrud(section: string, context?: ModuleQueryContext): ModuleCrud | null {
   switch (section) {
     case 'products':
+      const imageList = (v: Record<string, string>) => (v.images ?? '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean)
       return {
         create: (v) => productService.create({
           tenantId: context?.tenantId,
           branchId: context?.branchId,
           name: v.name,
           sku: v.sku,
+          description: v.description,
           categoryId: v.categoryId,
           sellingPrice: numericValue(v.price),
-          quantity: numericValue(v.stock),
+          images: imageList(v),
+          attributes: v.color ? { color: v.color } : {},
           isOnlineVisible: v.visibility !== 'Hidden',
           isFeatured: v.visibility === 'Featured',
           isPrescriptionRequired: v.visibility === 'Prescription required',
+          isOnlinePurchasable: true,
         }),
         update: (id, v) => productService.update(id, {
           tenantId: context?.tenantId,
           branchId: context?.branchId,
           name: v.name,
           sku: v.sku,
+          description: v.description,
           categoryId: v.categoryId,
           sellingPrice: numericValue(v.price),
-          quantity: numericValue(v.stock),
+          images: imageList(v),
+          attributes: v.color ? { color: v.color } : {},
           isOnlineVisible: v.visibility !== 'Hidden',
           isFeatured: v.visibility === 'Featured',
           isPrescriptionRequired: v.visibility === 'Prescription required',
+          isOnlinePurchasable: true,
         }),
         remove: (id) => productService.remove(id, context?.tenantId),
       }
@@ -339,16 +370,12 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
           email: v.email,
           phone: v.phone,
           group: v.group,
-          loyaltyPoints: numericValue(v.points),
-          balance: numericValue(v.balance),
         }),
         update: (id, v) => customerService.update(id, {
           name: v.name,
           email: v.email,
           phone: v.phone,
           group: v.group,
-          loyaltyPoints: numericValue(v.points),
-          balance: numericValue(v.balance),
         }),
         remove: (id) => customerService.remove(id),
       }
@@ -359,7 +386,6 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
           contactPerson: v.contact,
           email: v.email,
           phone: v.phone,
-          balance: numericValue(v.balance),
         }),
         update: (id, v) => supplierService.update(id, {
           name: v.name,
@@ -499,6 +525,26 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
           params: { period: v.period, metric: v.metric },
         }),
         remove: (id) => reportsService.remove(id),
+      }
+    case 'system-products':
+      return {
+        create: (v) => platformAdminService.createCategory({
+          tenantId: v.tenantId,
+          name: v.name,
+          slug: v.slug,
+          description: v.description,
+          imageUrl: v.imageUrl,
+          sortOrder: numericValue(v.sortOrder),
+        }),
+        update: (id, v) => platformAdminService.updateCategory(id, {
+          tenantId: v.tenantId,
+          name: v.name,
+          slug: v.slug,
+          description: v.description,
+          imageUrl: v.imageUrl,
+          sortOrder: numericValue(v.sortOrder),
+        }),
+        remove: (id) => platformAdminService.deleteCategory(id),
       }
     case 'support':
       return {
@@ -730,11 +776,25 @@ export async function executeModuleAction(
     })
     return
   }
+  if (section === 'online-store' && action === 'Publish product') {
+    await onlineStoreService.publish({
+      productId: values.productId,
+      onlinePrice: numericValue(values.price),
+      isVisible: values.visibility !== 'No',
+      isPurchasable: values.purchasable !== 'No',
+    })
+    return
+  }
   if (section === 'online-store' && action === 'Configure storefront') {
     await onlineStoreService.updateConfig({
       storeName: values.storeName,
+      heroTitle: values.heroTitle,
+      description: values.description,
+      themeColor: values.themeColor,
+      logoUrl: values.logoUrl,
       domain: values.domain,
       currency: values.currency,
+      status: values.status,
     })
     return
   }
@@ -796,6 +856,20 @@ export async function executeModuleAction(
       default:
         throw new Error('Choose a report supported by the backend.')
     }
+  }
+
+  if (section === 'system-products' && action === 'Create category') {
+    if (!values.tenantId) throw new Error('Choose a business tenant.')
+    if (!values.name) throw new Error('Enter a category name.')
+    await platformAdminService.createCategory({
+      tenantId: values.tenantId,
+      name: values.name,
+      slug: values.slug,
+      description: values.description,
+      imageUrl: values.imageUrl,
+      sortOrder: numericValue(values.sortOrder),
+    })
+    return
   }
 
   throw new Error(`No backend action is configured for "${action}" in "${section}".`)
