@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, CircleAlert, Sparkles, X } from 'lucide-react'
 import { useAuthStore } from '@/store/auth.store'
+import { authService } from '@/services/auth.service'
 import { workspaceHome } from '../redirect'
 
 type Step = 'credentials' | 'mfa'
@@ -26,6 +27,8 @@ export default function LoginPage() {
   const [mfaToken, setMfaToken] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const [notice, setNotice] = useState('')
+  const [unverifiedEmail, setUnverifiedEmail] = useState('')
+  const [resending, setResending] = useState(false)
 
   // Restore an existing session so a signed-in visitor never sees the login form.
   useEffect(() => {
@@ -72,6 +75,12 @@ export default function LoginPage() {
       if (error?.requiresMfa) {
         setMfaToken(error.mfaToken || null)
         setStep('mfa')
+        return
+      }
+      if (/verify your email|verification email|email address/i.test(error?.message || '') && email.trim()) {
+        setUnverifiedEmail(email.trim().toLowerCase())
+        setNotice('Your account exists, but your email is not verified yet.')
+        showToast('Please verify your email address.')
         return
       }
       showToast(error?.message || 'Email or password is incorrect.')
@@ -145,6 +154,31 @@ export default function LoginPage() {
                   {isLoading ? 'Signing in...' : 'Sign in'} <ArrowRight size={16} />
                 </button>
               </form>
+              {unverifiedEmail ? (
+                <button
+                  className="auth-secondary-action"
+                  type="button"
+                  disabled={resending}
+                  onClick={async () => {
+                    setResending(true)
+                    try {
+                      const result = await authService.resendVerification(unverifiedEmail)
+                      setNotice(result.emailSent
+                        ? 'A new verification code has been sent to your email.'
+                        : result.emailDeliveryError || 'The verification code was created, but email delivery failed.')
+                      if (result.emailSent) {
+                        router.push(`/auth/verify-email?email=${encodeURIComponent(unverifiedEmail)}`)
+                      }
+                    } catch (error: any) {
+                      showToast(error?.message || 'Could not resend the verification code.')
+                    } finally {
+                      setResending(false)
+                    }
+                  }}
+                >
+                  {resending ? 'Sending...' : 'Resend verification code'}
+                </button>
+              ) : null}
               <p className="auth-signup">New to Kontorol? <Link href="/auth/signup">Create your account</Link></p>
             </>
           ) : (
