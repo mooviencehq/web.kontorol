@@ -54,6 +54,8 @@ export interface RegisterResponse {
   email: string
   requiresEmailVerification: boolean
   tenantId?: string
+  emailSent?: boolean
+  emailDeliveryError?: string
 }
 
 export interface MfaChallengeResponse {

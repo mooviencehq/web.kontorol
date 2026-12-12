@@ -17,7 +17,7 @@ interface AuthState {
   initialize: () => Promise<void>
   login: (credentials: LoginCredentials) => Promise<AuthUser | null>
   completeMfa: (mfaToken: string, code: string) => Promise<AuthUser | null>
-  register: (payload: RegisterPayload) => Promise<{ userId: string; email: string; requiresEmailVerification: boolean; tenantId?: string }>
+  register: (payload: RegisterPayload) => Promise<{ userId: string; email: string; requiresEmailVerification: boolean; tenantId?: string; emailSent?: boolean; emailDeliveryError?: string }>
   logout: () => Promise<void>
   setAccessToken: (token: string | null) => void
   setUser: (user: AuthUser | null) => void

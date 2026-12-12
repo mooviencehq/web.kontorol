@@ -30,7 +30,7 @@ export default function SignupPage() {
     const [firstName, ...rest] = fullName.trim().split(/\s+/)
     const lastName = rest.join(' ') || firstName
     try {
-      await register({
+      const result = await register({
         email: email.trim().toLowerCase(),
         password,
         firstName: firstName || 'User',
@@ -39,6 +39,11 @@ export default function SignupPage() {
       })
       setRegisteredEmail(email.trim().toLowerCase())
       setStep('otp')
+      if (result.emailSent === false) {
+        setError(result.emailDeliveryError || 'Account created, but the verification email could not be sent.')
+      } else {
+        setNotice('A verification code has been sent to your email.')
+      }
     } catch (err: any) {
       setError(err?.message || 'Could not create your account.')
     }
@@ -61,8 +66,9 @@ export default function SignupPage() {
     setNotice('')
     setResending(true)
     try {
-      await authService.resendVerification(registeredEmail)
-      setNotice('A new verification code is on its way.')
+      const result = await authService.resendVerification(registeredEmail)
+      if (result.emailSent) setNotice('A new verification code is on its way.')
+      else setError(result.emailDeliveryError || 'The verification code was created, but the email could not be sent.')
     } catch (err: any) {
       setError(err?.message || 'Could not resend the code.')
     } finally {

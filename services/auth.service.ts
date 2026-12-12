@@ -100,12 +100,16 @@ export const authService = {
     }
   },
 
-  async resendVerification(email: string): Promise<void> {
+  async resendVerification(email: string): Promise<{ emailSent: boolean; emailDeliveryError?: string }> {
     const res = await api.post('/auth/resend-verification', { email })
     if (res.data?.status === 'error') {
       const err: any = new Error(res.data.message || 'Could not resend the verification code')
       err.errors = res.data.errors
       throw err
+    }
+    return {
+      emailSent: Boolean(res.data?.data?.emailSent),
+      emailDeliveryError: res.data?.data?.emailDeliveryError,
     }
   },
 

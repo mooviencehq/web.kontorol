@@ -45,8 +45,9 @@ export default function VerifyEmailPage() {
     setNotice('')
     setResending(true)
     try {
-      await authService.resendVerification(email.trim().toLowerCase())
-      setNotice('A new verification code is on its way.')
+      const result = await authService.resendVerification(email.trim().toLowerCase())
+      if (result.emailSent) setNotice('A new verification code is on its way.')
+      else setError(result.emailDeliveryError || 'The verification code was created, but the email could not be sent.')
     } catch (err: any) {
       setError(err?.message || 'Could not resend the code.')
     } finally {
