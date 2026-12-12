@@ -483,12 +483,29 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
       }
     case 'purchases':
       return {
-        create: (v) => purchasesService.create({
-          poNumber: v.reference,
-          supplierName: v.supplier,
-          total: numericValue(v.total),
-          status: v.status,
-        }),
+        create: async (v) => {
+          const supplierId = v.supplierId || v.supplier
+          const result = await productService.list({ limit: 100 })
+          const products = Array.isArray(result) ? result : Array.isArray((result as any)?.items) ? (result as any).items : []
+          const entries = String(v.items || '').split(/\n|;/).map((entry) => entry.trim()).filter(Boolean)
+          const items = await Promise.all(entries.map(async (entry) => {
+            const match = entry.match(/^(.+?)\s*:\s*(\d+)$/)
+            if (!match) throw new Error(`Invalid purchase line "${entry}". Use Product name:quantity.`)
+            const product = products.find((candidate: any) =>
+              candidate.name === match[1].trim() ||
+              candidate.sku === match[1].trim(),
+            )
+            if (!product?.id) throw new Error(`Product "${match[1].trim}" was not found.`)
+            return { productId: product.id, quantity: Number(match[2]), unitCost: Number(product.costPrice ?? 0) }
+          }))
+          return purchasesService.create({
+            poNumber: v.reference,
+            supplierId: supplierId || undefined,
+            supplierName: v.supplier,
+            items,
+            status: v.status || 'draft',
+          })
+        },
         update: (id, v) => purchasesService.update(id, {
           poNumber: v.reference,
           supplierName: v.supplier,
@@ -621,6 +638,7 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
 
 const actionSupport: Record<string, readonly string[]> = {
   pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
+  finance: ['View wallet', 'Request withdrawal'],
   orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup'],
   products: ['Adjust availability', 'Generate barcode', 'Generate QR code', 'Import CSV', 'Create brand', 'Create unit'],
   inventory: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],
@@ -655,6 +673,23 @@ export async function executeModuleAction(
   const requireRecordId = () => {
     if (!recordId) throw new Error('This API record has no ID; the action cannot be sent.')
     return recordId
+  }
+
+  if (section === 'finance' && action === 'View wallet') {
+    return financeService.wallet()
+  }
+  if (section === 'finance' && action === 'Request withdrawal') {
+    if (!values.amount || !values.bankName || !values.accountName || !values.accountNumber) {
+      throw new Error('Enter amount and complete bank account details.')
+    }
+    await financeService.requestWithdrawal({
+      amount: numericValue(values.amount),
+      bankName: values.bankName,
+      accountName: values.accountName,
+      accountNumber: values.accountNumber,
+      note: values.note,
+    })
+    return
   }
 
   if (section === 'products' && action === 'Import CSV') {

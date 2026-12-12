@@ -24,7 +24,7 @@ import { isPlatformUser, workspaceHome } from '@/features/auth/redirect'
 import { useAuthStore } from '@/store/auth.store'
 
 const USER_PAGE_SIZE = 10
-const unsupportedSections = new Set(['subscriptions', 'settings', 'audit'])
+const unsupportedSections = new Set<string>()
 
 function requestErrorMessage(error: unknown): string {
   const requestError = error as { response?: { data?: { message?: string } }; message?: string }

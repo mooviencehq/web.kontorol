@@ -8,7 +8,7 @@ import { workspaceModules, type ModuleConfig, type ModuleField, type ModuleRecor
 import { useAuthStore } from '@/store/auth.store'
 import { offlinePosService, type OfflineCatalog, type OfflineSaleDraft } from '@/services/offline-pos.service'
 import { productService } from '@/services/product.service'
-import { customerService, orderService, paymentService, posService, onlineStoreService } from '@/services'
+import { customerService, orderService, paymentService, posService, onlineStoreService, supplierService, tenantService } from '@/services'
 import {
   executeModuleAction,
   fetchModuleRows,
@@ -101,6 +101,13 @@ function getRelevantActionFields(config: ModuleConfig, action: string) {
 
 function getActionFormFields(config: ModuleConfig, section: string, action: string, isRowAction: boolean) {
   const actionFields: Record<string, ModuleField[]> = {
+    'finance:Request withdrawal': [
+      { key: 'amount', label: 'Withdrawal amount', type: 'number' },
+      { key: 'bankName', label: 'Bank name', type: 'text' },
+      { key: 'accountName', label: 'Account name', type: 'text' },
+      { key: 'accountNumber', label: 'Account number', type: 'text' },
+      { key: 'note', label: 'Note', type: 'textarea', required: false },
+    ],
     'pos:Hold sale': [
       { key: 'notes', label: 'Notes', type: 'textarea', required: false },
     ],
@@ -141,8 +148,8 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
     ],
     'inventory:Transfer stock': [
       { key: 'quantity', label: 'Quantity to transfer', type: 'number' },
-      { key: 'fromBranchId', label: 'Source branch ID', type: 'text' },
-      { key: 'toBranchId', label: 'Destination branch ID', type: 'text' },
+      { key: 'fromBranchId', label: 'Source outlet', type: 'select', optionsSource: 'branches' },
+      { key: 'toBranchId', label: 'Destination outlet', type: 'select', optionsSource: 'branches' },
       { key: 'notes', label: 'Notes', type: 'textarea', required: false },
     ],
     'inventory:Adjust stock': [
@@ -182,7 +189,7 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
       { key: 'notes', label: 'Return notes', type: 'textarea', required: false },
     ],
     'missed-sales:Match to order': [
-      { key: 'orderId', label: 'Order ID', type: 'text' },
+      { key: 'orderId', label: 'Order', type: 'select', optionsSource: 'orders' },
       { key: 'restock', label: 'Restock items', type: 'select', options: ['No', 'Yes'] },
       { key: 'notes', label: 'Notes', type: 'textarea', required: false },
     ],
@@ -215,7 +222,7 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
       { key: 'logoUrl', label: 'Store logo', type: 'image', required: false },
       { key: 'coverImageUrl', label: 'Hero cover image', type: 'image', required: false },
       { key: 'domain', label: 'Custom domain', type: 'text', required: false },
-      { key: 'fulfilmentBranchId', label: 'Fulfilment outlet ID', type: 'text', required: false },
+      { key: 'fulfilmentBranchId', label: 'Fulfilment outlet', type: 'select', optionsSource: 'branches', required: false },
       { key: 'currency', label: 'Currency', type: 'text', required: false },
       { key: 'paymentMethods', label: 'Payment method', type: 'textarea', required: false },
       { key: 'deliveryZones', label: 'Delivery zone', type: 'textarea', required: false },
@@ -1098,7 +1105,7 @@ export default function WorkspaceModuleView({
   const [orderOptionsError, setOrderOptionsError] = useState('')
   const orderOptionsRequestId = useRef(0)
   const [toast, setToast] = useState('')
-  const [dynamicOptions, setDynamicOptions] = useState<{ categories: { value: string; label: string }[]; tenants: { value: string; label: string }[]; products: { value: string; label: string }[]; brands: { value: string; label: string }[]; units: { value: string; label: string }[] }>({ categories: [], tenants: [], products: [], brands: [], units: [] })
+  const [dynamicOptions, setDynamicOptions] = useState<{ categories: { value: string; label: string }[]; tenants: { value: string; label: string }[]; products: { value: string; label: string }[]; brands: { value: string; label: string }[]; units: { value: string; label: string }[]; branches: { value: string; label: string }[]; orders: { value: string; label: string }[]; suppliers: { value: string; label: string }[] }>({ categories: [], tenants: [], products: [], brands: [], units: [], branches: [], orders: [], suppliers: [] })
   const [storefrontProducts, setStorefrontProducts] = useState<any[]>([])
   const [publishedProductIds, setPublishedProductIds] = useState<Set<string>>(new Set())
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set())
@@ -1119,6 +1126,9 @@ export default function WorkspaceModuleView({
     const needsTenants = config.fields.some((field) => field.optionsSource === 'tenants')
     const needsBrands = config.fields.some((field) => field.optionsSource === 'brands')
     const needsUnits = config.fields.some((field) => field.optionsSource === 'units')
+    const needsBranches = config.fields.some((field) => field.optionsSource === 'branches')
+    const needsOrders = config.fields.some((field) => field.optionsSource === 'orders')
+    const needsSuppliers = config.fields.some((field) => field.optionsSource === 'suppliers')
     if (needsCategories) {
       productService.categories().then((result: any) => {
         const list = Array.isArray(result) ? result : Array.isArray(result?.categories) ? result.categories : []
@@ -1152,6 +1162,41 @@ export default function WorkspaceModuleView({
         setDynamicOptions((current) => ({
           ...current,
           units: list.map((item: any) => ({ value: String(item.id), label: `${item.name}${item.abbreviation ? ` (${item.abbreviation})` : ''}` })),
+        }))
+      }).catch(() => {})
+    }
+    if (needsBranches && authenticatedTenantId) {
+      tenantService.branches(authenticatedTenantId).then((items: any[]) => {
+        setDynamicOptions((current) => ({
+          ...current,
+          branches: items.filter((item) => item.active !== false).map((item: any) => ({
+            value: String(item.id),
+            label: item.name,
+          })),
+        }))
+      }).catch(() => {})
+    }
+    if (needsOrders) {
+      orderService.list({ limit: 100 }).then((result: any) => {
+        const items = Array.isArray(result) ? result : Array.isArray(result?.items) ? result.items : []
+        setDynamicOptions((current) => ({
+          ...current,
+          orders: items.map((item: any) => ({
+            value: String(item.id),
+            label: item.orderNumber || item.reference || item.id,
+          })),
+        }))
+      }).catch(() => {})
+    }
+    if (needsSuppliers) {
+      supplierService.list({ limit: 100 }).then((result: any) => {
+        const items = Array.isArray(result) ? result : Array.isArray(result?.items) ? result.items : []
+        setDynamicOptions((current) => ({
+          ...current,
+          suppliers: items.map((item: any) => ({
+            value: String(item.id),
+            label: item.name,
+          })),
         }))
       }).catch(() => {})
     }
@@ -1960,6 +2005,12 @@ export default function WorkspaceModuleView({
                                     ? dynamicOptions.brands
                                     : item.optionsSource === 'units'
                                       ? dynamicOptions.units
+                                      : item.optionsSource === 'branches'
+                                        ? dynamicOptions.branches
+                                        : item.optionsSource === 'orders'
+                                          ? dynamicOptions.orders
+                                          : item.optionsSource === 'suppliers'
+                                            ? dynamicOptions.suppliers
                                     : (item.options ?? [])).map((option: any) => {
                                   const value = typeof option === 'string' ? option : option.value
                                   const label = typeof option === 'string' ? option : option.label

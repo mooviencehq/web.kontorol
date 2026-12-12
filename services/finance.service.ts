@@ -9,6 +9,8 @@ export const financeService = {
   create: async (payload: any) => { const res = await api.post('/finance', payload); return res.data.data },
   update: async (id: string, payload: any) => { const res = await api.put(`/finance/${id}`, payload); return res.data.data },
   remove: async (id: string) => { await api.delete(`/finance/${id}`) },
+  wallet: async () => { const res = await api.get('/finance/wallet'); return res.data.data },
+  requestWithdrawal: async (payload: any) => { const res = await api.post('/finance/wallet/withdrawals', payload); return res.data.data },
 }
 
 export default financeService

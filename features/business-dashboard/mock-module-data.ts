@@ -3,7 +3,7 @@ export type ModuleField = {
   label: string
   type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea' | 'images' | 'image' | 'color'
   options?: readonly (string | { value: string; label: string })[]
-  optionsSource?: 'categories' | 'tenants' | 'products' | 'brands' | 'units'
+  optionsSource?: 'categories' | 'tenants' | 'products' | 'brands' | 'units' | 'branches' | 'orders' | 'suppliers'
   required?: boolean
 }
 
@@ -203,7 +203,9 @@ export const workspaceModules: Record<string, ModuleConfig> = {
     ],
     fields: [
       field('reference', 'Purchase order number'),
-      field('supplier', 'Supplier'),
+      { key: 'supplierId', label: 'Supplier', type: 'select', optionsSource: 'suppliers' },
+      field('supplier', 'Supplier name'),
+      field('items', 'Purchase lines (Product name or SKU:quantity, one per line)', 'textarea'),
       field('total', 'Order total', 'number'),
       field('status', 'Status', 'select', ['Draft', 'Awaiting approval', 'Ordered', 'Partially received', 'Received', 'Returned']),
     ],
@@ -230,7 +232,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('account', 'Payment method'),
       field('amount', 'Amount', 'number'),
     ],
-    actions: [],
+    actions: ['View wallet', 'Request withdrawal'],
     rowActions: [],
   },
   'cash-register': {
