@@ -35,6 +35,7 @@ import {
 } from '../roles'
 import { WorkspaceSidebar } from './workspace-sidebar'
 import WorkspaceModuleView from './workspace-module-view'
+import { DashboardShellSkeleton, OverviewSkeleton } from './dashboard-skeleton'
 import { DashboardActionDialog, type SearchRecord } from './dashboard-action-dialog'
 import { dashboardService } from '@/services/dashboard.service'
 import { businessService } from '@/services/business.service'
@@ -184,7 +185,9 @@ export default function DashboardView({
   }, [user?.tenantId])
 
   useEffect(() => {
-    if (!role || !user?.tenantId) return
+    // Overview widgets are only rendered on the overview page; other sections
+    // load their own data, so skip these requests there.
+    if (section !== 'overview' || !role || !user?.tenantId) return
     let active = true
     async function load() {
       setLoading(true)
@@ -232,7 +235,7 @@ export default function DashboardView({
     }
     void load()
     return () => { active = false }
-  }, [period, role, selectedBranch, user?.tenantId])
+  }, [period, role, section, selectedBranch, user?.tenantId])
 
   const chartData = useMemo(() => salesChart.map((point) => ({
     day: point.date ? new Date(point.date).toLocaleDateString('en', { weekday: 'short' }) : '',
@@ -311,7 +314,7 @@ export default function DashboardView({
   }
 
   if (!role || !user?.tenantSlug || user.tenantSlug !== tenantSlug) {
-    return <main className="dashboard-shell"><div className="dash-content">Loading your authorized workspace…</div></main>
+    return <DashboardShellSkeleton variant={section === 'overview' ? 'overview' : 'module'} />
   }
 
   if (!canAccessSection(role, section)) {
@@ -410,7 +413,7 @@ export default function DashboardView({
           </div>
 
           {error && <div className="panel" role="alert"><b>Some dashboard data could not be loaded.</b><p>{error}</p></div>}
-          {loading && <div className="panel" role="status">Loading live business data…</div>}
+          {loading && !overview && <OverviewSkeleton />}
           {!loading && !overview && <div className="panel" role="alert">Dashboard data is unavailable. Check your connection and try again.</div>}
 
           {overview && (

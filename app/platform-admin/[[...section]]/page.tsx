@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import PlatformAdminDashboard from '@/features/platform-admin/platform-admin-dashboard'
 import AuthGuard from '@/components/auth-guard'
+import { DashboardShellSkeleton } from '@/features/business-dashboard/components/dashboard-skeleton'
 
 const validSections = new Set([
   'overview',
@@ -25,7 +26,7 @@ export default async function PlatformAdminPage({ params }: PlatformAdminPagePro
   if (!validSections.has(section)) notFound()
 
   return (
-    <AuthGuard>
+    <AuthGuard fallback={<DashboardShellSkeleton variant={section === 'overview' ? 'overview' : 'module'} />}>
       <PlatformAdminDashboard section={section} />
     </AuthGuard>
   )

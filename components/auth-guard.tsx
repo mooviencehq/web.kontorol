@@ -5,7 +5,13 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/auth.store'
 import { needsBusinessProfileSetup } from '@/features/auth/redirect'
 
-export default function AuthGuard({ children }: { children: React.ReactNode }) {
+type AuthGuardProps = {
+  children: React.ReactNode
+  /** Shown while the session bootstraps, instead of a blank page. */
+  fallback?: React.ReactNode
+}
+
+export default function AuthGuard({ children, fallback = null }: AuthGuardProps) {
   const router = useRouter()
   const pathname = usePathname()
   const initialized = useAuthStore((s) => s.initialized)
@@ -37,6 +43,6 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     }
   }, [initialized, accessToken, user, pathname, router])
 
-  if (!initialized || initializing || !accessToken) return null
+  if (!initialized || initializing || !accessToken) return <>{fallback}</>
   return <>{children}</>
 }

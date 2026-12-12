@@ -1,5 +1,6 @@
 import DashboardView from '@/features/business-dashboard/components/dashboard-view'
 import AuthGuard from '@/components/auth-guard'
+import { DashboardShellSkeleton } from '@/features/business-dashboard/components/dashboard-skeleton'
 
 type WorkspaceDashboardPageProps = {
   params: Promise<{ tenantSlug: string; section?: string[] }>
@@ -29,7 +30,7 @@ export default async function WorkspaceDashboardPage({
   const selectedBranch = branchValue || ''
 
   return (
-    <AuthGuard>
+    <AuthGuard fallback={<DashboardShellSkeleton variant={section === 'overview' ? 'overview' : 'module'} />}>
       <DashboardView
         basePath={basePath}
         section={section}

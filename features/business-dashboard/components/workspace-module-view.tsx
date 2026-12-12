@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, ArrowDownToLine, ArrowRight, CheckCircle2, CloudUpload, CreditCard, DollarSign, Ellipsis, Eye, Minus, Pencil, Plus, Printer, RefreshCw, Search, ShoppingCart, Trash2, Wifi, WifiOff, X } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { workspaceModules, type ModuleConfig, type ModuleField, type ModuleRecord } from '../mock-module-data'
+import { Bone, TableRowsSkeleton } from './dashboard-skeleton'
 import { useAuthStore } from '@/store/auth.store'
 import { offlinePosService, type OfflineCatalog, type OfflineSaleDraft } from '@/services/offline-pos.service'
 import { productService } from '@/services/product.service'
@@ -1088,6 +1089,8 @@ export default function WorkspaceModuleView({
   }), [authenticatedTenantId, branchId, tenantId])
   const [rows, setRows] = useState<ModuleRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  // Skeleton only for the first load; later refreshes keep the current rows on screen.
+  const showSkeleton = isLoading && rows.length === 0
   const [isSaving, setIsSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
@@ -1569,9 +1572,17 @@ export default function WorkspaceModuleView({
 
       {loadError && <p className="module-error" role="alert">Could not load live data: {loadError}</p>}
 
-      <div className="module-summary-cards">
+      <div className="module-summary-cards" aria-busy={showSkeleton}>
+        {showSkeleton ? [0, 1].map((index) => (
+          <article className="kpi-card skel-card" key={index}>
+            <Bone width="40%" height={10} />
+            <Bone width="30%" height={24} radius={8} />
+            <Bone width="55%" height={9} />
+          </article>
+        )) : <>
         <article className="kpi-card"><span>Total records</span><b>{rows.length}</b><small>From the authenticated API</small></article>
         <article className="kpi-card"><span>Needs attention</span><b>{attentionCount}</b><small>{chartColumn?.label ?? 'Records'} flagged for follow-up</small></article>
+        </>}
       </div>
 
       <section className="panel module-chart-panel" aria-label={`${config.title} overview chart`}>
@@ -1588,7 +1599,11 @@ export default function WorkspaceModuleView({
               </BarChart>
             </ResponsiveContainer>
           </div>
-        ) : <p className="module-chart-empty">{isLoading ? 'Loading live records…' : 'No records to summarize.'}</p>}
+        ) : showSkeleton ? (
+          <div className="skel-chart" style={{ height: 180 }} aria-hidden="true">
+            {[38, 62, 48, 80, 56, 70, 44, 66].map((bar, index) => <Bone key={index} height={`${bar}%`} />)}
+          </div>
+        ) : <p className="module-chart-empty">No records to summarize.</p>}
       </section>
 
       <section className="panel workspace-module-panel">
@@ -1734,9 +1749,11 @@ export default function WorkspaceModuleView({
                     </td>
                   </tr>
                 )
-              }) : (
+              }) : showSkeleton ? (
+                <TableRowsSkeleton columns={config.columns.length + 1} rows={7} />
+              ) : (
                 <tr><td className="module-empty-state" colSpan={config.columns.length + 1}>
-                  {isLoading ? 'Loading live records…' : loadError ? 'Live records are unavailable.' : 'No records match this search.'}
+                  {loadError ? 'Live records are unavailable.' : 'No records match this search.'}
                 </td></tr>
               )}
             </tbody>
