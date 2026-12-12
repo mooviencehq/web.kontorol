@@ -2898,6 +2898,109 @@
   padding: 8px;
 }
 
+.notification-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.notification-list-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #eeeaf1;
+  border-radius: 8px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notification-list-item.unread {
+  background: #f8f5fc;
+  border-color: #ded3ef;
+}
+
+.notification-list-item > span {
+  display: grid;
+  gap: 4px;
+}
+
+.notification-list-item b {
+  font-size: 10px;
+  color: #30283b;
+}
+
+.notification-list-item small {
+  font-size: 9px;
+  color: #89838e;
+  line-height: 1.5;
+}
+
+.notification-list-item i {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #8053d4;
+}
+
+.wallet-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.wallet-summary-grid > article {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #eeeaf1;
+  border-radius: 9px;
+  background: #fdfcff;
+}
+
+.wallet-summary-grid > article span {
+  color: #89838e;
+  font-size: 9px;
+}
+
+.wallet-summary-grid > article b {
+  color: #30283b;
+  font-size: 15px;
+}
+
+.wallet-withdrawals {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.wallet-withdrawals > b {
+  font-size: 10px;
+}
+
+.wallet-withdrawals > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1eef3;
+  font-size: 9px;
+}
+
+.wallet-withdrawals small {
+  grid-column: 1 / -1;
+  color: #89838e;
+  text-transform: capitalize;
+}
+
 .profile-summary {
   display: flex;
   align-items: center;

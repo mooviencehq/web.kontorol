@@ -6,6 +6,7 @@ import { businessRoleLabels, type BusinessRole } from '../roles'
 import { useAuthStore } from '@/store/auth.store'
 import { useRouter } from 'next/navigation'
 import { businessService } from '@/services/business.service'
+import { tenantService } from '@/services/tenant.service'
 
 export type DashboardOrder = {
   id: string
@@ -68,6 +69,8 @@ export function DashboardActionDialog({
   const logout = useAuthStore((s) => s.logout)
   const [businessLogo, setBusinessLogo] = useState('')
   const [storeUrl, setStoreUrl] = useState('')
+  const [notifications, setNotifications] = useState<any[]>([])
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
 
   useEffect(() => {
     if (!authUser?.tenantId) return
@@ -82,6 +85,23 @@ export function DashboardActionDialog({
     })
     return () => { active = false }
   }, [authUser?.tenantId, authUser?.tenantSlug])
+
+  useEffect(() => {
+    if (dialog !== 'Notifications' || !authUser?.tenantId) return
+    let active = true
+    setNotificationsLoading(true)
+    tenantService.notifications(authUser.tenantId)
+      .then((data: any) => {
+        if (active) setNotifications(Array.isArray(data) ? data : [])
+      })
+      .catch(() => {
+        if (active) setNotifications([])
+      })
+      .finally(() => {
+        if (active) setNotificationsLoading(false)
+      })
+    return () => { active = false }
+  }, [dialog, authUser?.tenantId])
 
   useEffect(() => setQuery(''), [dialog])
 
@@ -170,11 +190,35 @@ export function DashboardActionDialog({
         ) : isNotifications ? (
           <>
             <p>Updates for {tenantName} and {branch}.</p>
-            <div className="notification-empty-state">
-              <span className="notification-empty-icon"><Bell size={19}/></span>
-              <b>You&apos;re all caught up</b>
-              <small>New order, inventory, and team updates will appear here.</small>
-            </div>
+            {notificationsLoading ? (
+              <div className="notification-empty-state"><b>Loading notifications…</b></div>
+            ) : notifications.length ? (
+              <div className="notification-list">
+                {notifications.slice(0, 8).map((item: any) => (
+                  <button
+                    type="button"
+                    className={`notification-list-item ${item.read ? '' : 'unread'}`}
+                    key={item.id}
+                    onClick={async () => {
+                      if (!authUser?.tenantId) return
+                      await tenantService.markNotificationRead(authUser.tenantId, item.id)
+                      setNotifications((current) => current.map((record) =>
+                        record.id === item.id ? { ...record, read: true } : record,
+                      ))
+                    }}
+                  >
+                    <span><b>{item.title}</b><small>{item.message}</small></span>
+                    {!item.read && <i />}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="notification-empty-state">
+                <span className="notification-empty-icon"><Bell size={19}/></span>
+                <b>You&apos;re all caught up</b>
+                <small>New order, inventory, and team updates will appear here.</small>
+              </div>
+            )}
             <div className="dialog-actions"><button className="primary-button" onClick={onClose}>Done <Check size={14}/></button></div>
           </>
         ) : viewedOrder ? (

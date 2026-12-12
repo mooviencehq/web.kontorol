@@ -354,12 +354,40 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
   switch (section) {
     case 'products':
       const imageList = (v: Record<string, string>) => (v.images ?? '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean)
-      const parseJsonField = (value: string, label: string) => {
+      const parseVariants = (value: string) => {
         if (!value?.trim()) return undefined
-        try { return JSON.parse(value) } catch { throw new Error(`${label} must be valid JSON.`) }
+        return value.split(/\n|;/).map((line) => line.trim()).filter(Boolean).map((line) => {
+          const [name, sku, costPrice, sellingPrice, stockQty] = line.split('|').map((part) => part.trim())
+          if (!name) throw new Error('Each variant line must start with a variant name.')
+          return {
+            name,
+            sku: sku || undefined,
+            costPrice: Number(costPrice || 0),
+            sellingPrice: Number(sellingPrice || 0),
+            stockQty: Number(stockQty || 0),
+            attributes: {},
+          }
+        })
+      }
+      const parseBundles = async (value: string) => {
+        if (!value?.trim()) return undefined
+        const result = await productService.list({ limit: 100 })
+        const products = Array.isArray(result) ? result : Array.isArray((result as any)?.items) ? (result as any).items : []
+        return value.split(/\n|;/).map((line) => line.trim()).filter(Boolean).map((line) => {
+          const [reference, quantity, discount] = line.split(':').map((part) => part.trim())
+          const product = products.find((candidate: any) =>
+            candidate.name === reference || candidate.sku === reference,
+          )
+          if (!product?.id) throw new Error(`Bundle product "${reference}" was not found.`)
+          return {
+            bundleProductId: product.id,
+            quantity: Number(quantity || 1),
+            discount: Number(discount || 0),
+          }
+        })
       }
       return {
-        create: (v) => productService.create({
+        create: async (v) => productService.create({
           tenantId: context?.tenantId,
           branchId: context?.branchId,
           name: v.name,
@@ -385,10 +413,10 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
           isFeatured: v.isFeatured === 'Yes',
           isPrescriptionRequired: v.isPrescriptionRequired === 'Yes',
           isOnlinePurchasable: v.isOnlinePurchasable !== 'No',
-          variants: parseJsonField(v.variants, 'Variants'),
-          bundles: parseJsonField(v.bundles, 'Bundles'),
+          variants: parseVariants(v.variants),
+          bundles: await parseBundles(v.bundles),
         }),
-        update: (id, v) => productService.update(id, {
+        update: async (id, v) => productService.update(id, {
           tenantId: context?.tenantId,
           branchId: context?.branchId,
           name: v.name,
@@ -413,8 +441,8 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
           isFeatured: v.isFeatured === 'Yes',
           isPrescriptionRequired: v.isPrescriptionRequired === 'Yes',
           isOnlinePurchasable: v.isOnlinePurchasable !== 'No',
-          variants: parseJsonField(v.variants, 'Variants'),
-          bundles: parseJsonField(v.bundles, 'Bundles'),
+          variants: parseVariants(v.variants),
+          bundles: await parseBundles(v.bundles),
         }),
         remove: (id) => productService.remove(id, context?.tenantId),
       }

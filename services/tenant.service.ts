@@ -48,6 +48,14 @@ export const tenantService = {
     const res = await api.get(`/tenants/${id}/notifications/unread-count`)
     return res.data.data
   },
+  markNotificationRead: async (tenantId: string, notificationId: string) => {
+    const res = await api.post(`/tenants/${tenantId}/notifications/${notificationId}/read`)
+    return res.data.data
+  },
+  markAllNotificationsRead: async (tenantId: string) => {
+    const res = await api.post(`/tenants/${tenantId}/notifications/read-all`)
+    return res.data.data
+  },
 }
 
 export default tenantService

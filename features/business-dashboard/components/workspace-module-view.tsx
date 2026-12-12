@@ -1115,6 +1115,7 @@ export default function WorkspaceModuleView({
   const [isSavingSetting, setIsSavingSetting] = useState(false)
   const [cmsPaymentMethod, setCmsPaymentMethod] = useState('')
   const [cmsDeliveryZone, setCmsDeliveryZone] = useState('')
+  const [walletSummary, setWalletSummary] = useState<{ availableBalance?: number; pendingBalance?: number; currency?: string; withdrawals?: any[] } | null>(null)
   // A selected outlet only means the module cannot be *filtered* by it. Its
   // records and actions are tenant-wide, so they stay writable.
   const readOnly = Boolean(forcedReadOnly ?? role === 'auditor')
@@ -1476,7 +1477,10 @@ export default function WorkspaceModuleView({
             setPublishedProductIds(new Set(selectedProductIds))
           }
           if (result !== undefined) {
-            if (result && typeof result === 'object' && 'qrDataUrl' in result && typeof (result as { qrDataUrl?: unknown }).qrDataUrl === 'string') {
+            if (section === 'finance' && dialog.action === 'View wallet' && result && typeof result === 'object') {
+              setWalletSummary(result as { availableBalance?: number; pendingBalance?: number; currency?: string; withdrawals?: any[] })
+              setToast('Wallet details loaded.')
+            } else if (result && typeof result === 'object' && 'qrDataUrl' in result && typeof (result as { qrDataUrl?: unknown }).qrDataUrl === 'string') {
               const qr = result as { qrDataUrl: string; payload: string }
               const anchor = document.createElement('a')
               anchor.href = qr.qrDataUrl
@@ -1800,8 +1804,26 @@ export default function WorkspaceModuleView({
                   : dialog.kind === 'action'
                     ? `This action will be sent to the backend for the selected record.`
                     : 'Enter details to save this record through the backend.'}</p>
+                {section === 'finance' && dialog.kind === 'action' && dialog.action === 'View wallet' && walletSummary && (
+                  <div className="wallet-summary-grid">
+                    <article><span>Available balance</span><b>{walletSummary.currency || 'NGN'} {Number(walletSummary.availableBalance || 0).toLocaleString('en-NG')}</b></article>
+                    <article><span>Pending balance</span><b>{walletSummary.currency || 'NGN'} {Number(walletSummary.pendingBalance || 0).toLocaleString('en-NG')}</b></article>
+                    <div className="wallet-withdrawals">
+                      <b>Recent withdrawals</b>
+                      {(walletSummary.withdrawals || []).length ? walletSummary.withdrawals?.slice(0, 6).map((item: any) => (
+                        <div key={item.id}>
+                          <span>{item.bankName} · {item.accountNumber}</span>
+                          <strong>{item.currency || 'NGN'} {Number(item.amount || 0).toLocaleString('en-NG')}</strong>
+                          <small>{item.status}</small>
+                        </div>
+                      )) : <p>No withdrawal requests yet.</p>}
+                    </div>
+                    <div className="dialog-actions"><button type="button" className="primary-button" onClick={() => setDialog(null)}>Done</button></div>
+                  </div>
+                )}
                 <form onSubmit={handleSubmit}>
-                  {!isExportDialog && (dialog.kind !== 'action' || Object.keys(formValues).length > 0) && (
+                  {!(section === 'finance' && dialog.kind === 'action' && dialog.action === 'View wallet') &&
+                    !isExportDialog && (dialog.kind !== 'action' || Object.keys(formValues).length > 0) && (
                     <>
                     {section === 'orders' && dialog.kind === 'create' && (
                       <div className="order-create-fields">
