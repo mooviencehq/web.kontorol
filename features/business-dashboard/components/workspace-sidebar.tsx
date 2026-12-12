@@ -22,7 +22,6 @@ type WorkspaceSidebarProps = {
   section: string
   tenantSlug: string
   tenantName: string
-  businessLogo?: string
 }
 
 export function WorkspaceSidebar({
@@ -35,7 +34,6 @@ export function WorkspaceSidebar({
   section,
   tenantSlug,
   tenantName,
-  businessLogo,
 }: WorkspaceSidebarProps) {
   const router = useRouter()
   const navigation = getWorkspaceNavigation(role)
@@ -103,9 +101,7 @@ export function WorkspaceSidebar({
         </Link>
         <details className="workspace-menu" ref={workspaceMenuRef}>
           <summary className="workspace-switch">
-            {businessLogo
-              ? <img className="workspace-avatar workspace-business-logo" src={businessLogo} alt={`${tenantName} logo`} />
-              : <span className="workspace-avatar">{tenantName.charAt(0).toUpperCase()}</span>}
+            <span className="workspace-avatar">{tenantName.charAt(0).toUpperCase()}</span>
             <span><b>{tenantName}</b><small>Business workspace</small></span>
             <ChevronDown size={15} />
           </summary>

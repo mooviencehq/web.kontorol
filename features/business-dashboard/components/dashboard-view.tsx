@@ -332,7 +332,6 @@ export default function DashboardView({
             section={section}
             tenantSlug={tenantSlug}
             tenantName={tenantName}
-            businessLogo={businessLogo}
           />
           <section className="dash-main">
             <DashboardHeader
@@ -384,7 +383,6 @@ export default function DashboardView({
         section={section}
         tenantSlug={tenantSlug}
         tenantName={tenantName}
-        businessLogo={businessLogo}
       />
       <section className="dash-main">
         <DashboardHeader
