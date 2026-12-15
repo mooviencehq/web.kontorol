@@ -22,6 +22,8 @@ import { platformAdminService } from '@/services/platform-admin.service'
 import { storageService } from '@/services/storage.service'
 import type { BusinessRole } from '../roles'
 import OrderPosWorkspace from './order-pos-workspace'
+import WalletPanel from './wallet-panel'
+import { FinancialStatementsPanel, MarketplaceWebhooksPanel, StoreDomainPanel } from './feature-panels'
 import type { Customer, Product } from '@/types'
 
 type ModuleRow = ModuleRecord & ModuleRowData & { _rowId: string }
@@ -222,7 +224,6 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
       { key: 'fontFamily', label: 'Typography', type: 'select', options: ['Inter, system-ui, sans-serif', 'Georgia, serif', 'Arial, sans-serif', 'Trebuchet MS, sans-serif'], required: false },
       { key: 'logoUrl', label: 'Store logo', type: 'image', required: false },
       { key: 'coverImageUrl', label: 'Hero cover image', type: 'image', required: false },
-      { key: 'domain', label: 'Custom domain', type: 'text', required: false },
       { key: 'fulfilmentBranchId', label: 'Fulfilment outlet', type: 'select', optionsSource: 'branches', required: false },
       { key: 'currency', label: 'Currency', type: 'text', required: false },
       { key: 'paymentMethods', label: 'Payment method', type: 'textarea', required: false },
@@ -312,6 +313,35 @@ function getErrorStatus(error: unknown): number | undefined {
     return error.status
   }
   return undefined
+}
+
+/**
+ * The POS has two jobs: ring up a new basket (cart, barcode, cash/card, works
+ * offline) and check out orders that were created elsewhere (online store,
+ * sales reps). The choice is remembered per device.
+ */
+function PosModeSwitcher({ sale, orders }: { sale: React.ReactNode; orders: React.ReactNode }) {
+  const [mode, setMode] = useState<'sale' | 'orders'>(() => {
+    if (typeof window === 'undefined') return 'sale'
+    return window.localStorage.getItem('kontorol.posMode') === 'orders' ? 'orders' : 'sale'
+  })
+  const choose = (next: 'sale' | 'orders') => {
+    setMode(next)
+    try { window.localStorage.setItem('kontorol.posMode', next) } catch {}
+  }
+  return (
+    <div className="pos-mode">
+      <div className="pos-mode-tabs" role="tablist" aria-label="Point of sale mode">
+        <button type="button" role="tab" aria-selected={mode === 'sale'} className={mode === 'sale' ? 'active' : ''} onClick={() => choose('sale')}>
+          New sale
+        </button>
+        <button type="button" role="tab" aria-selected={mode === 'orders'} className={mode === 'orders' ? 'active' : ''} onClick={() => choose('orders')}>
+          Checkout orders
+        </button>
+      </div>
+      <div role="tabpanel">{mode === 'sale' ? sale : orders}</div>
+    </div>
+  )
 }
 
 function OfflinePosWorkspace({
@@ -423,8 +453,13 @@ function OfflinePosWorkspace({
     const product = catalog?.products.find((item) => item.id === productId)
     return total + Number(product?.sellingPrice ?? 0) * quantity
   }, 0)
-  const discountAmount = discountMode === 'percent' ? subtotal * (discount / 100) : discount
-  const cartTotal = Math.max(0, subtotal - discountAmount)
+  // Mirrors the server's pricing (common/pricing.ts): discount is capped at
+  // the subtotal and tax is charged on the discounted amount.
+  const roundMoney = (value: number) => Math.round((Number(value) || 0) * 100) / 100
+  const discountAmount = roundMoney(Math.min(subtotal, discountMode === 'percent' ? subtotal * (discount / 100) : discount))
+  const taxRate = Number(catalog?.taxRate ?? 0)
+  const taxAmount = roundMoney(((subtotal - discountAmount) * taxRate) / 100)
+  const cartTotal = roundMoney(Math.max(0, subtotal - discountAmount + taxAmount))
   const nextReceiptNumber = () => `POS-${Date.now().toString().slice(-8)}`
 
   const scanBarcode = useCallback(async () => {
@@ -494,24 +529,15 @@ function OfflinePosWorkspace({
     try {
       setBusy(true)
       setNotice('')
+      // The server prices the items, applies tax and verifies the Paystack
+      // payment against that total before recording the sale.
       await posService.create({
-        items: Object.entries(cart).map(([id, qty]) => {
-          const product = catalog?.products.find((p) => p.id === id)
-          return {
-            productId: id,
-            productName: product?.name ?? id,
-            quantity: qty,
-            unitPrice: product?.sellingPrice ?? 0,
-            totalPrice: (product?.sellingPrice ?? 0) * qty,
-          }
-        }),
-        subtotal,
+        items: Object.entries(cart).map(([id, qty]) => ({ productId: id, quantity: qty })),
         discount: discountAmount,
-        total: cartTotal,
         paymentMethod: 'Paystack card',
+        paymentReference: paystackPayment.reference,
         status: 'completed',
-        receiptNumber: paystackPayment.reference,
-        cashierId,
+        cashierName,
         notes: `Paystack card payment (${paystackPayment.reference})`,
       })
       setCart({})
@@ -529,7 +555,7 @@ function OfflinePosWorkspace({
     } finally {
       setBusy(false)
     }
-  }, [paystackPayment, cart, catalog?.products, subtotal, discountAmount, cartTotal, cashierId, reloadDrafts, refreshCatalog])
+  }, [paystackPayment, cart, discountAmount, cartTotal, cashierName, reloadDrafts, refreshCatalog])
 
   const printReceipt = useCallback(() => {
     const printWindow = window.open('', '_blank', 'width=600,height=700,scrollbars=yes')
@@ -556,6 +582,7 @@ function OfflinePosWorkspace({
     }
     if (couponCode) lines.push(`Coupon: ${couponCode}`)
     if (giftCardRef) lines.push(`Gift card: ${giftCardRef}`)
+    if (taxAmount > 0) lines.push(`Tax (${taxRate}%):  ${money(taxAmount)}`)
     lines.push(`Total:  ${money(cartTotal)}`)
     lines.push(`Payment: ${paystackPayment ? 'Paystack card' : 'Cash'}`)
     if (paystackPayment) lines.push(`Reference: ${paystackPayment.reference}`)
@@ -565,7 +592,7 @@ function OfflinePosWorkspace({
     printWindow.document.close()
     printWindow.focus()
     printWindow.print()
-  }, [cart, catalog?.outlet.name, catalog?.products, subtotal, discount, discountMode, discountAmount, couponCode, giftCardRef, cartTotal, paystackPayment, cashierName, customerEmail, currency])
+  }, [cart, catalog?.outlet.name, catalog?.products, subtotal, discount, discountMode, discountAmount, taxAmount, taxRate, couponCode, giftCardRef, cartTotal, paystackPayment, cashierName, customerEmail, currency])
 
   useEffect(() => {
     if (!tenantId) return
@@ -650,12 +677,7 @@ function OfflinePosWorkspace({
           unitPrice: Number(catalog?.products.find((product) => product.id === productId)?.sellingPrice ?? 0),
         })),
       }
-      await offlinePosService.saveDraft({
-        ...draft,
-        discount,
-        couponCode: couponCode || undefined,
-        giftCardRef: giftCardRef || undefined,
-      })
+      await offlinePosService.saveDraft(draft)
       setCart({})
       setDiscount(0)
       setCouponCode('')
@@ -921,6 +943,12 @@ function OfflinePosWorkspace({
                   <div className="pos-summary-row discount">
                     <span>Discount ({discountMode === 'percent' ? `${discount}%` : `₦${discount.toLocaleString('en-NG')}`})</span>
                     <span>-₦{discountAmount.toLocaleString('en-NG')}</span>
+                  </div>
+                )}
+                {taxRate > 0 && (
+                  <div className="pos-summary-row">
+                    <span>Tax ({taxRate}%)</span>
+                    <span>₦{taxAmount.toLocaleString('en-NG')}</span>
                   </div>
                 )}
                 {couponCode && (
@@ -1563,12 +1591,31 @@ export default function WorkspaceModuleView({
       </div>
 
       {section === 'pos' && canRecord && (
-          <OrderPosWorkspace
-            branchId={branchId}
-            branchName={branch}
-            canRecord={canRecord}
-          />
+        <PosModeSwitcher
+          sale={(
+            <OfflinePosWorkspace
+              tenantId={authenticatedTenantId}
+              branchId={branchId}
+              branchName={branch}
+              canRecord={canRecord}
+            />
+          )}
+          orders={(
+            <OrderPosWorkspace
+              branchId={branchId}
+              branchName={branch}
+              canRecord={canRecord}
+            />
+          )}
+        />
       )}
+
+      {section === 'finance' && (
+        <WalletPanel canWithdraw={role === 'business_owner' || role === 'accountant'} />
+      )}
+      {section === 'marketplace' && <MarketplaceWebhooksPanel canManage={role === 'business_owner' || role === 'branch_manager'} />}
+      {section === 'online-store' && <StoreDomainPanel canManage={role === 'business_owner'} />}
+      {section === 'reports' && <FinancialStatementsPanel canView={['business_owner', 'accountant', 'auditor'].includes(String(role))} />}
 
       {loadError && <p className="module-error" role="alert">Could not load live data: {loadError}</p>}
 

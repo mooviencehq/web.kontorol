@@ -201,9 +201,9 @@ const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleR
   })),
   marketplace: async () => rowsWithIds(asArray(await marketplaceService.list(listParams)), (r) => ({
     provider: text(r.platform ?? r.provider),
-    outlet: text(r.branchName ?? r.branchId),
-    merchant: text(r.merchantReference ?? r.reference),
-    markup: text(r.markupPercent ?? r.markup),
+    outlet: text(r.settings?.storeName ?? r.branchName ?? r.branchId),
+    merchant: text(r.settings?.merchantId ?? r.merchantReference ?? r.reference),
+    markup: text(r.settings?.defaultMarkup ?? r.markupPercent ?? r.markup),
     sync: text(r.status ?? r.syncStatus),
     lastSync: text(r.lastSyncAt ?? r.lastSync),
   })),
@@ -584,15 +584,27 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
     case 'marketplace':
       return {
         create: (v) => marketplaceService.connect({
-          platform: v.provider,
+          platform: String(v.provider || '').trim().toLowerCase().replace(/\s+/g, '_'),
+          apiKey: v.apiKey,
+          apiSecret: v.apiSecret || undefined,
           settings: {
-            outlet: v.outlet,
-            merchantReference: v.merchant,
-            markupPercent: numericValue(v.markup),
+            storeName: v.outlet,
+            merchantId: v.merchant,
+            defaultMarkup: numericValue(v.markup),
           },
+        }).then((result: any) => {
+          // The signing secret is only returned once: hand it to the webhook panel.
+          if (typeof window !== 'undefined' && result?.record) {
+            window.dispatchEvent(new CustomEvent('kontorol:marketplace-connected', { detail: result.record }))
+          }
+          return result
         }),
         update: (id, v) => marketplaceService.update(id, {
-          markupPercent: numericValue(v.markup),
+          settings: {
+            ...(v.outlet ? { storeName: v.outlet } : {}),
+            ...(v.merchant ? { merchantId: v.merchant } : {}),
+            defaultMarkup: numericValue(v.markup),
+          },
         }),
         remove: (id) => marketplaceService.remove(id),
       }
@@ -666,7 +678,7 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
 
 const actionSupport: Record<string, readonly string[]> = {
   pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
-  finance: ['View wallet', 'Request withdrawal'],
+  finance: [],
   orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup'],
   products: ['Adjust availability', 'Generate barcode', 'Generate QR code', 'Import CSV', 'Create brand', 'Create unit'],
   inventory: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],

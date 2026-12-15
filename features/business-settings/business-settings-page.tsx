@@ -343,6 +343,11 @@ function BusinessSettings() {
     setPlanBusy(name)
     try {
       const next = await businessService.changePlan(name)
+      if (next.requiresPayment && next.checkout?.authorizationUrl) {
+        // Paystack returns to this page with ?tab=plan&planRef=…, verified below.
+        window.location.assign(next.checkout.authorizationUrl)
+        return
+      }
       setPlan(next)
       handleSuccess(`Your business is now on the ${name} plan`)
     } catch (error) {
@@ -351,6 +356,29 @@ function BusinessSettings() {
       setPlanBusy(null)
     }
   }
+
+  // Returning from a plan checkout: verify the payment, then show the plan tab.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !tenantId) return
+    const params = new URLSearchParams(window.location.search)
+    const reference = params.get('planRef') || params.get('reference')
+    if (params.get('tab') === 'plan') setTab('plan')
+    if (!reference || !reference.startsWith('SUB-')) return
+    setPlanBusy('verifying')
+    businessService.verifyPlanPayment(reference)
+      .then((result) => {
+        setPlan(result)
+        if (result.paymentStatus === 'paid') handleSuccess(`Payment received. You are now on the ${result.current.name} plan.`)
+        else handleError(new Error('The payment was not completed, so your plan was not changed.'))
+      })
+      .catch((error) => handleError(error, 'Could not confirm the plan payment'))
+      .finally(() => {
+        setPlanBusy(null)
+        params.delete('planRef'); params.delete('reference'); params.delete('trxref')
+        const query = params.toString()
+        window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`)
+      })
+  }, [tenantId])
 
   const backHref = tenantSlug ? workspaceHome(user) : '/'
 
@@ -696,18 +724,25 @@ function BusinessSettings() {
                             <button
                               className="button-primary"
                               type="button"
-                              onClick={() => switchPlan(option.name)}
+                              onClick={() => option.price === null ? window.location.assign('mailto:sales@kontorol.com?subject=Enterprise%20plan') : switchPlan(option.name)}
                               disabled={planBusy !== null}
                             >
-                              {planBusy === option.name ? 'Switching...' : `Switch to ${option.name}`}
+                              {planBusy === option.name
+                                ? 'Opening checkout…'
+                                : option.price === null
+                                  ? 'Contact sales'
+                                  : option.price > 0
+                                    ? `Upgrade to ${option.name}`
+                                    : `Switch to ${option.name}`}
                             </button>
                           )}
                         </article>
                       ))}
                     </div>
                     <p className="settings-note">
-                      Plan changes take effect immediately. Payment capture is not connected yet — upgrades are recorded on your
-                      account and can be settled with your account manager.
+                      {planBusy === 'verifying'
+                        ? 'Confirming your payment…'
+                        : 'Paid plans are billed through Paystack and start as soon as the payment is confirmed. Moving to Starter is free and immediate.'}
                     </p>
                   </>
                 ) : (

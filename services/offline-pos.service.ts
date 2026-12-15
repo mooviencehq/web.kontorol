@@ -13,6 +13,8 @@ export interface OfflineCatalogProduct {
 export interface OfflineCatalog {
   outlet: { id: string; name: string }
   currency: string
+  /** Percent, from business settings; the server applies it to the discounted subtotal. */
+  taxRate?: number
   products: OfflineCatalogProduct[]
   generatedAt: string
 }
@@ -102,7 +104,8 @@ export const offlinePosService = {
       cashierId: draft.cashierId,
       paymentMethod: draft.paymentMethod,
       createdAt: draft.createdAt,
-            items: draft.items,
+      discount: draft.discount || 0,
+      items: draft.items,
     })
     return response.data.data
   },

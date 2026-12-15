@@ -1,5 +1,7 @@
 'use client'
 
+import notificationService from '@/services/notification.service'
+
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Bell, Check, Command, Search, X } from 'lucide-react'
 import { businessRoleLabels, type BusinessRole } from '../roles'
@@ -42,6 +44,15 @@ type DashboardActionDialogProps = {
   searchError?: string
   role: BusinessRole
   tenantName: string
+}
+
+function timeAgo(value?: string) {
+  if (!value) return ''
+  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000)
+  if (seconds < 60) return 'just now'
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
+  return new Date(value).toLocaleDateString()
 }
 
 export function DashboardActionDialog({
@@ -90,9 +101,9 @@ export function DashboardActionDialog({
     if (dialog !== 'Notifications' || !authUser?.tenantId) return
     let active = true
     setNotificationsLoading(true)
-    tenantService.notifications(authUser.tenantId)
-      .then((data: any) => {
-        if (active) setNotifications(Array.isArray(data) ? data : [])
+    notificationService.list({ limit: 30 })
+      .then((data) => {
+        if (active) setNotifications(Array.isArray(data?.items) ? data.items : [])
       })
       .catch(() => {
         if (active) setNotifications([])
@@ -200,14 +211,15 @@ export function DashboardActionDialog({
                     className={`notification-list-item ${item.read ? '' : 'unread'}`}
                     key={item.id}
                     onClick={async () => {
-                      if (!authUser?.tenantId) return
-                      await tenantService.markNotificationRead(authUser.tenantId, item.id)
+                      if (item.read) return
+                      await notificationService.markRead([item.id]).catch(() => undefined)
                       setNotifications((current) => current.map((record) =>
                         record.id === item.id ? { ...record, read: true } : record,
                       ))
+                      window.dispatchEvent(new Event('kontorol:notifications-changed'))
                     }}
                   >
-                    <span><b>{item.title}</b><small>{item.message}</small></span>
+                    <span><b>{item.title}</b><small>{item.message}</small><small className="notification-time">{timeAgo(item.createdAt)}</small></span>
                     {!item.read && <i />}
                   </button>
                 ))}
@@ -219,7 +231,16 @@ export function DashboardActionDialog({
                 <small>New order, inventory, and team updates will appear here.</small>
               </div>
             )}
-            <div className="dialog-actions"><button className="primary-button" onClick={onClose}>Done <Check size={14}/></button></div>
+            <div className="dialog-actions">
+              {notifications.some((item: any) => !item.read) && (
+                <button className="outline-button" onClick={async () => {
+                  await notificationService.markAllRead().catch(() => undefined)
+                  setNotifications((current) => current.map((record) => ({ ...record, read: true })))
+                  window.dispatchEvent(new Event('kontorol:notifications-changed'))
+                }}>Mark all read</button>
+              )}
+              <button className="primary-button" onClick={onClose}>Done <Check size={14}/></button>
+            </div>
           </>
         ) : viewedOrder ? (
           <>

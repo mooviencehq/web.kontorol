@@ -11,6 +11,7 @@ export const financeService = {
   remove: async (id: string) => { await api.delete(`/finance/${id}`) },
   wallet: async () => { const res = await api.get('/finance/wallet'); return res.data.data },
   requestWithdrawal: async (payload: any) => { const res = await api.post('/finance/wallet/withdrawals', payload); return res.data.data },
+  cancelWithdrawal: async (id: string) => { const res = await api.post(`/finance/wallet/withdrawals/${id}/cancel`); return res.data.data },
 }
 
 export default financeService

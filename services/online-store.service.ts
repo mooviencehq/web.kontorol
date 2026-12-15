@@ -9,6 +9,9 @@ export const onlineStoreService = {
   publish: async (payload: any) => { const res = await api.post('/online-store/products/publish', payload); return res.data.data },
   unpublish: async (payload: any) => { const res = await api.post('/online-store/products/unpublish', payload); return res.data.data },
   deliveryZones: async (payload: any) => { const res = await api.post('/online-store/delivery-zones', payload); return res.data.data },
+  domainStatus: async () => { const res = await api.get('/online-store/domain'); return res.data.data },
+  setDomain: async (domain: string) => { const res = await api.put('/online-store/domain', { domain }); return res.data.data },
+  verifyDomain: async () => { const res = await api.post('/online-store/domain/verify'); return res.data.data },
   create: async (payload: any) => { const res = await api.post('/online-store', payload); return res.data.data },
   update: async (id: string, payload: any) => { const res = await api.put(`/online-store/${id}`, payload); return res.data.data },
   remove: async (id: string) => { await api.delete(`/online-store/${id}`) },
@@ -23,6 +26,10 @@ export const onlineStoreService = {
   },
   publicOrder: async (tenantSlug: string, payload: any) => {
     const res = await api.post(`/online-store/public/${tenantSlug}/orders`, payload)
+    return res.data.data
+  },
+  publicOrderStatus: async (tenantSlug: string, orderId: string) => {
+    const res = await api.get(`/online-store/public/${tenantSlug}/orders/${orderId}`)
     return res.data.data
   },
   verifyPublicOrderPayment: async (tenantSlug: string, orderId: string) => {

@@ -8,6 +8,8 @@ export interface Product {
   description?: string
   category?: string
   categoryId?: string
+  brandId?: string
+  unitId?: string
   unit?: string
   costPrice?: number
   sellingPrice?: number
@@ -23,6 +25,12 @@ export interface Product {
   imageUrl?: string
   images?: string[]
   attributes?: Record<string, any>
+  maxStockQty?: number
+  batchNumber?: string
+  serialNumber?: string
+  expiryDate?: string
+  variants?: any[]
+  bundles?: any[]
   active?: boolean
   createdAt?: string
   updatedAt?: string

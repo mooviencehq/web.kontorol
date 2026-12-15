@@ -16,10 +16,12 @@ import {
   Menu,
   Settings,
   Users,
+  Wallet,
 } from 'lucide-react'
 import WorkspaceModuleView from '@/features/business-dashboard/components/workspace-module-view'
 import type { ModuleConfig } from '@/features/business-dashboard/mock-module-data'
 import { platformAdminModules } from './mock-platform-data'
+import { AuditLogPanel, PlatformSettingsPanel, TenantDirectoryPanel, WithdrawalsPanel } from './platform-admin-panels'
 import { isPlatformUser, workspaceHome } from '@/features/auth/redirect'
 import { useAuthStore } from '@/store/auth.store'
 
@@ -43,6 +45,7 @@ const navigation = [
   { id: 'tenants', label: 'Business directory', icon: Building2 },
   { id: 'users', label: 'Platform users', icon: Users },
   { id: 'subscriptions', label: 'Subscriptions', icon: CreditCard },
+  { id: 'payouts', label: 'Payouts', icon: Wallet },
   { id: 'analytics', label: 'Platform analytics', icon: FileBarChart },
   { id: 'settings', label: 'Global settings', icon: Settings },
   { id: 'support', label: 'Customer support', icon: LifeBuoy },
@@ -231,7 +234,7 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
                 </section>
               )}
               <section className="platform-admin-module">
-                <WorkspaceModuleView key="overview-tenants" section="tenants" config={platformAdminModules.tenants} />
+                <TenantDirectoryPanel />
               </section>
             </>
           ) : activeSection === 'users' ? (
@@ -331,6 +334,14 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
                 </>
               ) : !analyticsError ? <p>Analytics are unavailable.</p> : null}
             </section>
+          ) : activeSection === 'tenants' ? (
+            <TenantDirectoryPanel />
+          ) : activeSection === 'payouts' ? (
+            <WithdrawalsPanel />
+          ) : activeSection === 'settings' ? (
+            <PlatformSettingsPanel />
+          ) : activeSection === 'audit' ? (
+            <AuditLogPanel />
           ) : unsupportedSections.has(activeSection) ? (
             <section className="panel section-panel role-restricted">
               <h1>{activeLabel}</h1>

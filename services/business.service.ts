@@ -24,9 +24,17 @@ export const businessService = {
     return res.data.data
   },
 
-  changePlan: async (plan: string): Promise<PlanOverview> => {
+  /**
+   * Free plans apply at once. Paid plans return `requiresPayment` and a
+   * Paystack `checkout`; the plan changes only after verifyPlanPayment.
+   */
+  changePlan: async (plan: string): Promise<PlanOverview & { requiresPayment?: boolean; checkout?: { authorizationUrl: string; reference: string; plan: string; amount: number } }> => {
     const res = await api.patch('/businesses/plan', { plan })
-    return res.data.data as PlanOverview
+    return res.data.data
+  },
+  verifyPlanPayment: async (reference: string): Promise<PlanOverview & { paymentStatus?: string }> => {
+    const res = await api.post('/businesses/plan/verify', { reference })
+    return res.data.data
   },
 }
 

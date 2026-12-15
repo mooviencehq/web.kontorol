@@ -1,5 +1,7 @@
 'use client'
 
+import notificationService from '@/services/notification.service'
+
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -105,7 +107,7 @@ function DashboardHeader({
       <div className="header-actions">
         <button className="search-trigger" type="button" aria-haspopup="dialog" onClick={() => onOpenDialog('Search')}><Search size={16} /><span>Search</span></button>
         <div className="header-divider" />
-        <button className="icon-button" type="button" aria-label="Open notifications" aria-haspopup="dialog" onClick={() => onOpenDialog('Notifications')}><Bell size={18} /></button>
+        <NotificationBell onOpen={() => onOpenDialog('Notifications')} />
         <div className="header-divider" />
         <button className="header-avatar" type="button" aria-label="Open profile" aria-haspopup="dialog" onClick={() => onOpenDialog('Your profile')}>
           {businessLogo
@@ -114,6 +116,31 @@ function DashboardHeader({
         </button>
       </div>
     </header>
+  )
+}
+
+/** Bell with an unread badge, refreshed every minute and after reading. */
+function NotificationBell({ onOpen }: { onOpen: () => void }) {
+  const [unread, setUnread] = useState(0)
+  useEffect(() => {
+    let active = true
+    const refresh = () => notificationService.unreadCount()
+      .then((count) => { if (active) setUnread(count) })
+      .catch(() => undefined)
+    void refresh()
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener('kontorol:notifications-changed', refresh)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('kontorol:notifications-changed', refresh)
+    }
+  }, [])
+  return (
+    <button className="icon-button notification-bell" type="button" aria-label={unread ? `Open notifications, ${unread} unread` : 'Open notifications'} aria-haspopup="dialog" onClick={onOpen}>
+      <Bell size={18} />
+      {unread > 0 && <span className="notification-badge">{unread > 99 ? '99+' : unread}</span>}
+    </button>
   )
 }
 
@@ -347,7 +374,7 @@ export default function DashboardView({
               businessLogo={businessLogo}
             />
             <div className="dash-content">
-              <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranch} branchId={selectedBranch || undefined} />
+              <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranchName} branchId={selectedBranch || undefined} />
             </div>
           </section>
         </main>

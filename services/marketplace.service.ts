@@ -10,6 +10,7 @@ export const marketplaceService = {
   mapProducts: async (id: string, payload: any) => { const res = await api.post(`/marketplace/${id}/map-products`, payload); return res.data.data },
   orders: async (id: string) => { const res = await api.get(`/marketplace/${id}/orders`); return res.data.data },
   update: async (id: string, payload: any) => { const res = await api.put(`/marketplace/${id}`, payload); return res.data.data },
+  rotateWebhookSecret: async (id: string) => { const res = await api.post(`/marketplace/${id}/rotate-webhook-secret`); return res.data.data },
   remove: async (id: string) => { await api.delete(`/marketplace/${id}`) },
 }
 
