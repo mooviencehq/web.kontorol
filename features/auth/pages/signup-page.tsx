@@ -137,7 +137,7 @@ export default function SignupPage() {
           {notice ? <p className="auth-form-notice">{notice}</p> : null}
           <p className="auth-signup">Already have an account? <Link href="/auth/login">Log in</Link></p>
         </div>
-        <div className="auth-legal"><span>© 2024 Kontorol</span><span><a href="#help">Help center</a><a href="#privacy">Privacy</a></span></div>
+        <div className="auth-legal"><span>© {new Date().getFullYear()} Kontorol Limited</span><span><a href="#help">Help center</a><a href="#privacy">Privacy</a></span></div>
       </section>
     </main>
   )

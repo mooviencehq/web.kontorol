@@ -88,11 +88,11 @@ export default function HowItWorksPage() {
       </section>
 
       <section className="how-faq-section">
-        <div><span className="eyebrow"><CircleHelp size={13} /> BEFORE YOU BEGIN</span><h2>Good to know.</h2><p>Kontorol is being presented as a frontend product preview. Live integrations and secure business operations require backend services.</p></div>
+        <div><span className="eyebrow"><CircleHelp size={13} /> BEFORE YOU BEGIN</span><h2>Good to know.</h2><p>A few answers to the questions businesses ask most before they get started.</p></div>
         <div className="home-faq-list">
           <details><summary>Can I start with one outlet?</summary><p>Yes. The experience is designed to start with one outlet and grow into multiple branches when you need them.</p></details>
-          <details><summary>Can I import products or use barcodes?</summary><p>The catalogue and inventory workflows are designed around SKU and barcode information. File import and scanner integrations need to be connected to production services.</p></details>
-          <details><summary>Can my employees see different parts of the workspace?</summary><p>Role-aware navigation is included in the frontend preview. Production permissions must be validated by an authenticated backend.</p></details>
+          <details><summary>Can I import products or use barcodes?</summary><p>Yes. Import your catalogue from a CSV file, and every product carries its SKU and barcode for faster checkout and stock counts.</p></details>
+          <details><summary>Can my employees see different parts of the workspace?</summary><p>Yes. Each team member gets a role, and they only see and change the parts of the workspace their role allows.</p></details>
         </div>
       </section>
 

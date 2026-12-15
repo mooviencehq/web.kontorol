@@ -37,6 +37,8 @@ import {
 } from '../roles'
 import { WorkspaceSidebar } from './workspace-sidebar'
 import WorkspaceModuleView from './workspace-module-view'
+import { BusinessMobileNav } from './business-mobile-nav'
+import AiAssistantView from './ai-assistant-view'
 import { DashboardShellSkeleton, OverviewSkeleton } from './dashboard-skeleton'
 import { DashboardActionDialog, type SearchRecord } from './dashboard-action-dialog'
 import { dashboardService } from '@/services/dashboard.service'
@@ -363,6 +365,16 @@ export default function DashboardView({
             tenantSlug={tenantSlug}
             tenantName={tenantName}
           />
+          <BusinessMobileNav
+            basePath={basePath}
+            role={role}
+            section={section}
+            selectedBranch={selectedBranch}
+            branchName={selectedBranchName}
+            tenantName={tenantName}
+            onOpenSidebar={() => setSidebarOpen(true)}
+            onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
+          />
           <section className="dash-main">
             <DashboardHeader
               tenantName={tenantName}
@@ -374,7 +386,9 @@ export default function DashboardView({
               businessLogo={businessLogo}
             />
             <div className="dash-content">
-              <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranchName} branchId={selectedBranch || undefined} />
+              {section === 'ai'
+                ? <AiAssistantView role={role} />
+                : <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranchName} branchId={selectedBranch || undefined} />}
             </div>
           </section>
         </main>
@@ -413,6 +427,16 @@ export default function DashboardView({
         section={section}
         tenantSlug={tenantSlug}
         tenantName={tenantName}
+      />
+      <BusinessMobileNav
+        basePath={basePath}
+        role={role}
+        section={section}
+        selectedBranch={selectedBranch}
+        branchName={selectedBranchName}
+        tenantName={tenantName}
+        onOpenSidebar={() => setSidebarOpen(true)}
+        onOpenDialog={(dialog) => void openHeaderDialog(dialog)}
       />
       <section className="dash-main">
         <DashboardHeader
@@ -461,8 +485,8 @@ export default function DashboardView({
                         <AreaChart data={chartData} margin={{ top: 8, right: 4, left: -12, bottom: 0 }}>
                           <defs><linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#8053d4" stopOpacity={0.17} /><stop offset="92%" stopColor="#8053d4" stopOpacity={0} /></linearGradient></defs>
                           <CartesianGrid stroke="#f0edf4" strokeDasharray="3 4" vertical={false} />
-                          <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#9b97a4', fontSize: 11 }} dy={10} />
-                          <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9b97a4', fontSize: 10 }} tickFormatter={(value) => money(Number(value), currency)} />
+                          <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#9b97a4', fontSize: 13.5 }} dy={10} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9b97a4', fontSize: 13 }} tickFormatter={(value) => money(Number(value), currency)} />
                           <Tooltip formatter={(value) => [money(Number(value), currency), 'Sales']} />
                           <Area type="monotone" dataKey="sales" stroke="#8053d4" strokeWidth={2.5} fill="url(#salesFill)" />
                         </AreaChart>
@@ -487,7 +511,7 @@ export default function DashboardView({
               </div>
 
               <section className="panel orders-panel">
-                <div className="panel-heading"><div><h2>Recent orders</h2><p>Latest persisted orders in this workspace</p></div><Link href={`${basePath}/orders${selectedBranch ? `?branch=${encodeURIComponent(selectedBranch)}` : ''}`} className="panel-link">View orders <ArrowRight size={13} /></Link></div>
+                <div className="panel-heading"><div><h2>Recent orders</h2><p>Latest orders in this workspace</p></div><Link href={`${basePath}/orders${selectedBranch ? `?branch=${encodeURIComponent(selectedBranch)}` : ''}`} className="panel-link">View orders <ArrowRight size={13} /></Link></div>
                 <div className="table-scroll">
                   <table className="orders-table">
                     <thead><tr><th>ORDER</th><th>CUSTOMER</th><th>DATE</th><th>AMOUNT</th><th>STATUS</th></tr></thead>

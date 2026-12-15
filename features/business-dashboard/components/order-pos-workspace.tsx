@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CheckCircle2, RefreshCw, ShoppingBag, X } from 'lucide-react'
+import { CheckCircle2, ChevronRight, RefreshCw, ShoppingBag, X } from 'lucide-react'
 import { orderService } from '@/services/order.service'
 import type { Order } from '@/types'
 
@@ -28,13 +28,20 @@ function formatMoney(value: number | string | undefined): string {
   return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount)
 }
 
+/**
+ * Checkout for orders created elsewhere (Orders module, online store, reps).
+ * It lives inside the POS as a queue button + dialog. When an order is created,
+ * the app redirects here with ?checkout=<orderId> and the dialog opens straight
+ * away with that order selected, so the cashier can take payment immediately.
+ */
 export default function OrderPosWorkspace({ branchId, branchName, canRecord }: OrderPosWorkspaceProps) {
   const [orders, setOrders] = useState<Order[]>([])
   const [selectedOrderId, setSelectedOrderId] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
   const [paymentReference, setPaymentReference] = useState('')
   const [confirmedPayment, setConfirmedPayment] = useState(false)
-  const [isDialogOpen, setIsDialogOpen] = useState(true)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [pendingCheckoutId, setPendingCheckoutId] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isCheckingOut, setIsCheckingOut] = useState(false)
   const [error, setError] = useState('')
@@ -44,6 +51,53 @@ export default function OrderPosWorkspace({ branchId, branchName, canRecord }: O
     () => orders.find((order) => order.id === selectedOrderId),
     [orders, selectedOrderId],
   )
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('checkout')
+    if (id) {
+      setPendingCheckoutId(id)
+      setIsDialogOpen(true)
+    }
+  }, [])
+
+  // Once orders are loaded, select the order we were redirected for.
+  useEffect(() => {
+    if (!pendingCheckoutId || isLoading) return
+    const found = orders.find((order) => order.id === pendingCheckoutId)
+    if (found) {
+      setSelectedOrderId(found.id)
+      setPendingCheckoutId('')
+      return
+    }
+    let active = true
+    orderService.get(pendingCheckoutId)
+      .then((order) => {
+        if (!active || !order) return
+        const status = String((order as any).paymentStatus || '').toLowerCase()
+        if (status === 'paid') {
+          setNotice(`Order ${order.orderNumber || order.id} is already paid.`)
+          setIsDialogOpen(false)
+        } else {
+          setOrders((current) => (current.some((o) => o.id === order.id) ? current : [order, ...current]))
+          setSelectedOrderId(order.id)
+        }
+      })
+      .catch(() => { if (active) setError('The new order could not be loaded for checkout. Choose it from the list.') })
+      .finally(() => { if (active) setPendingCheckoutId('') })
+    return () => { active = false }
+  }, [isLoading, orders, pendingCheckoutId])
+
+  function clearCheckoutParam() {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('checkout')) return
+    url.searchParams.delete('checkout')
+    window.history.replaceState(window.history.state, '', url.toString())
+  }
+
+  function closeDialog() {
+    setIsDialogOpen(false)
+    clearCheckoutParam()
+  }
 
   async function loadOrders() {
     if (!branchId) {
@@ -116,6 +170,7 @@ export default function OrderPosWorkspace({ branchId, branchName, canRecord }: O
       })
       setNotice(`Order ${selectedOrder.orderNumber || selectedOrder.id} checked out. Inventory and finance were updated.`)
       resetCheckout()
+      closeDialog()
       await loadOrders()
     } catch (checkoutError) {
       setError(errorMessage(checkoutError))
@@ -133,61 +188,35 @@ export default function OrderPosWorkspace({ branchId, branchName, canRecord }: O
   )
 
   return (
-    <section className="panel order-pos-workspace" aria-label="Order checkout">
-      <div className="panel-heading">
+    <section className="order-pos-queue" aria-label="Orders awaiting payment">
+      <div className="order-pos-queue-text">
+        <ShoppingBag size={18} />
         <div>
-          <h2>Order checkout</h2>
-          <p>Check out an unpaid order from this outlet. Stock and the POS transaction update together.</p>
+          <strong>{isLoading ? 'Checking orders…' : `${orders.length} order${orders.length === 1 ? '' : 's'} awaiting payment`}</strong>
+          <span>Orders created in the Orders module or online open here for checkout at {branchName || 'this outlet'}.</span>
         </div>
-        <button className="outline-button" type="button" onClick={() => { setIsDialogOpen(true); setNotice('') }}>
-          <ShoppingBag size={14} /> Select order
-        </button>
       </div>
-
-      <div className="order-pos-outlet">
-        <span>Outlet</span>
-        <strong>{branchName || 'Selected outlet'}</strong>
-        <span>{orders.length} unpaid order{orders.length === 1 ? '' : 's'} available</span>
-      </div>
-
-      {selectedOrder ? (
-        <div className="order-pos-summary">
-          <div>
-            <span>Selected order</span>
-            <strong>{selectedOrder.orderNumber || selectedOrder.id}</strong>
-          </div>
-          <div>
-            <span>Customer</span>
-            <strong>{selectedOrder.customerName || 'Walk-in customer'}</strong>
-          </div>
-          <div>
-            <span>Amount due</span>
-            <strong>{formatMoney(selectedOrder.total)}</strong>
-          </div>
-          <button type="button" className="outline-button" onClick={() => setIsDialogOpen(true)}>Change order</button>
-        </div>
-      ) : (
-        <p className="order-pos-empty">Choose an existing unpaid order to begin checkout. Products are not managed from this screen.</p>
-      )}
-
+      <button className="outline-button" type="button" disabled={!canRecord} onClick={() => { setIsDialogOpen(true); setNotice(''); void loadOrders() }}>
+        Check out an order <ChevronRight size={15} />
+      </button>
       {notice && <p className="order-pos-notice" role="status"><CheckCircle2 size={16} />{notice}</p>}
       {error && !isDialogOpen && <p className="module-error" role="alert">{error}</p>}
 
       {isDialogOpen && (
         <div className="modal-backdrop order-pos-backdrop" role="presentation">
-          <section className="action-dialog order-pos-dialog" role="dialog" aria-modal="true" aria-labelledby="order-pos-title">
+          <section className="action-dialog dialog-md order-pos-dialog" role="dialog" aria-modal="true" aria-labelledby="order-pos-title">
             <button
               className="dialog-close"
               type="button"
               aria-label="Close order selector"
-              onClick={() => setIsDialogOpen(false)}
+              onClick={closeDialog}
               disabled={isCheckingOut}
             >
               <X size={18} />
             </button>
             <div className="dialog-icon"><ShoppingBag size={19} /></div>
-            <h2 id="order-pos-title">Select an unpaid order</h2>
-            <p>Only unpaid orders assigned to {branchName || 'this outlet'} are available.</p>
+            <h2 id="order-pos-title">Order checkout</h2>
+            <p>Take payment for an unpaid order at {branchName || 'this outlet'}. Stock and sales update together.</p>
 
             <form onSubmit={handleCheckout} className="order-pos-form">
               <label className="order-pos-field">

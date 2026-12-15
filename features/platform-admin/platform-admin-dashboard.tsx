@@ -9,16 +9,21 @@ import {
   ArrowRight,
   Building2,
   CreditCard,
+  Eye,
   Package,
   FileBarChart,
   LayoutDashboard,
   LifeBuoy,
+  LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   Users,
   Wallet,
 } from 'lucide-react'
 import WorkspaceModuleView from '@/features/business-dashboard/components/workspace-module-view'
+import { ActionSheet, DetailsDialog, RowActionsButton } from '@/components/ui/app-dialog'
+import { MobileBottomNav } from '@/components/ui/mobile-bottom-nav'
 import type { ModuleConfig } from '@/features/business-dashboard/mock-module-data'
 import { platformAdminModules } from './mock-platform-data'
 import { AuditLogPanel, PlatformSettingsPanel, TenantDirectoryPanel, WithdrawalsPanel } from './platform-admin-panels'
@@ -59,6 +64,8 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
   const router = useRouter()
   const user = useAuthStore((state) => state.user)
   const initialized = useAuthStore((state) => state.initialized)
+  const logout = useAuthStore((state) => state.logout)
+  const [signingOut, setSigningOut] = useState(false)
   const [activeSection, setActiveSection] = useState(section || 'overview')
   const [menuOpen, setMenuOpen] = useState(false)
   const [stats, setStats] = useState<any>(null)
@@ -72,6 +79,8 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
   const [usersLoading, setUsersLoading] = useState(false)
   const [usersError, setUsersError] = useState('')
   const [usersReload, setUsersReload] = useState(0)
+  const [userActing, setUserActing] = useState<any | null>(null)
+  const [userViewing, setUserViewing] = useState<any | null>(null)
   const [analytics, setAnalytics] = useState<any>(null)
   const [analyticsLoading, setAnalyticsLoading] = useState(false)
   const [analyticsError, setAnalyticsError] = useState('')
@@ -194,7 +203,23 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
           </div>
         </nav>
         <div className="sidebar-bottom">
-          <Link className="dash-nav-item" href="/auth/login">Return to sign in</Link>
+          <Link href="/auth/security" className="sidebar-security-link">
+            <ShieldCheck size={14} /> Security &amp; sessions
+          </Link>
+          <div className="sidebar-profile">
+            <div className="user-avatar">{([user.firstName, user.lastName].filter(Boolean).map((p) => p![0]?.toUpperCase()).join('') || 'PA').slice(0, 2)}</div>
+            <div><b>{[user.firstName, user.lastName].filter(Boolean).join(' ') || user.email}</b><small>{(user.roles[0] || 'platform').replace(/_/g, ' ')}</small></div>
+            <button
+              type="button"
+              aria-label="Log out"
+              title="Log out"
+              disabled={signingOut}
+              onClick={async () => {
+                setSigningOut(true)
+                try { await logout() } finally { router.replace('/auth/login') }
+              }}
+            ><LogOut size={18} /></button>
+          </div>
         </div>
       </aside>
       {menuOpen && <button className="sidebar-scrim" type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
@@ -265,7 +290,7 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
                 <div className="table-responsive">
                   <table className="data-table">
                     <thead>
-                      <tr><th>User</th><th>Role</th><th>Business</th><th>Account</th><th>Last login</th></tr>
+                      <tr><th>User</th><th>Role</th><th>Business</th><th>Account</th><th>Last login</th><th><span className="sr-only">Actions</span></th></tr>
                     </thead>
                     <tbody>
                       {users.map((record) => (
@@ -275,6 +300,7 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
                           <td>{record.tenantName || 'No tenant'}</td>
                           <td>{record.suspended ? 'Suspended' : record.emailVerified ? 'Verified' : 'Unverified'}</td>
                           <td>{formattedDate(record.lastLoginAt)}</td>
+                          <td className="admin-actions"><RowActionsButton label={record.email} onClick={() => setUserActing(record)} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -345,7 +371,7 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
           ) : unsupportedSections.has(activeSection) ? (
             <section className="panel section-panel role-restricted">
               <h1>{activeLabel}</h1>
-              <p>This platform section is unsupported: no connected backend workflow is available. Changes and reports cannot be performed here.</p>
+              <p>This section is not available yet. Check back soon.</p>
             </section>
           ) : config ? (
             <WorkspaceModuleView key={activeSection} section={activeSection} config={config} />
@@ -357,6 +383,60 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
           )}
         </div>
       </section>
+      <MobileBottomNav
+        primary={[
+          { id: 'overview', label: 'Home' }, { id: 'tenants', label: 'Businesses' }, { id: 'payouts', label: 'Payouts' }, { id: 'support', label: 'Support' },
+        ].map(({ id, label }) => {
+          const item = navigation.find((n) => n.id === id)!
+          return { label, icon: item.icon, href: id === 'overview' ? '/platform-admin' : `/platform-admin/${id}`, active: activeSection === id }
+        })}
+        groups={[{
+          label: 'PLATFORM',
+          items: navigation.map(({ id, label, icon }) => ({ label, icon, href: id === 'overview' ? '/platform-admin' : `/platform-admin/${id}`, active: activeSection === id })),
+        }]}
+        menuHeader={(
+          <div className="mobile-menu-identity">
+            <span className="workspace-avatar">K</span>
+            <div><h2>Kontorol Platform</h2><small>Platform administration</small></div>
+          </div>
+        )}
+        menuFooter={(
+          <>
+            <Link href="/auth/security" className="mobile-menu-row"><ShieldCheck size={18} /> <span>Security & sessions</span></Link>
+            <button
+              type="button"
+              className="mobile-menu-row danger"
+              disabled={signingOut}
+              onClick={async () => { setSigningOut(true); try { await logout() } finally { router.replace('/auth/login') } }}
+            ><LogOut size={18} /> <span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button>
+          </>
+        )}
+      />
+      {userActing && (
+        <ActionSheet
+          title={[userActing.firstName, userActing.lastName].filter(Boolean).join(' ') || userActing.email}
+          subtitle={`${userActing.email} · ${userActing.tenantName || 'No tenant'}`}
+          onClose={() => setUserActing(null)}
+          actions={[{ label: 'View details', description: 'Roles, business, account state and last login', icon: Eye, onSelect: () => setUserViewing(userActing) }]}
+        />
+      )}
+      {userViewing && (
+        <DetailsDialog
+          title={[userViewing.firstName, userViewing.lastName].filter(Boolean).join(' ') || 'User'}
+          subtitle={userViewing.email}
+          onClose={() => setUserViewing(null)}
+          items={[
+            ['Email', userViewing.email],
+            ['Phone', userViewing.phone],
+            ['Roles', Array.isArray(userViewing.roles) ? userViewing.roles.map((r: string) => r.replace(/_/g, ' ')).join(', ') : null],
+            ['Business', userViewing.tenantName || 'No tenant'],
+            ['Account', userViewing.suspended ? 'Suspended' : userViewing.emailVerified ? 'Verified' : 'Unverified'],
+            ['Two-factor', userViewing.mfaEnabled ? 'On' : 'Off'],
+            ['Last login', formattedDate(userViewing.lastLoginAt)],
+            ['Joined', formattedDate(userViewing.createdAt)],
+          ]}
+        />
+      )}
     </main>
   )
 }

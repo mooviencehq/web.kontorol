@@ -51,7 +51,7 @@ export default function AuthShell({
           {children}
         </div>
         <div className="auth-legal">
-          <span>© 2024 Kontorol</span>
+          <span>© {new Date().getFullYear()} Kontorol Limited</span>
           <span><a href="#help">Help center</a><a href="#privacy">Privacy</a></span>
         </div>
       </section>

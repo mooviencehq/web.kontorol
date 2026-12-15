@@ -292,8 +292,7 @@ export function DashboardActionDialog({
           </>
         ) : (
           <>
-            <p>{dialog} is available as an interactive frontend preview for {tenantName}.</p>
-            <div className="dialog-note"><span className="online-dot"/> Changes in this preview are not sent to a backend.</div>
+            <p>{dialog} for {tenantName}.</p>
             <div className="dialog-actions"><button className="outline-button" onClick={onClose}>Close</button><button className="primary-button" onClick={onClose}>Done <Check size={14}/></button></div>
           </>
         )}

@@ -1,7 +1,7 @@
 export type ModuleField = {
   key: string
   label: string
-  type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea' | 'images' | 'image' | 'color'
+  type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea' | 'images' | 'image' | 'color' | 'csvfile'
   options?: readonly (string | { value: string; label: string })[]
   optionsSource?: 'categories' | 'tenants' | 'products' | 'brands' | 'units' | 'branches' | 'orders' | 'suppliers'
   required?: boolean
@@ -32,7 +32,7 @@ const field = (
 export const workspaceModules: Record<string, ModuleConfig> = {
   pos: {
     title: 'Point of sale',
-    description: 'Check out unpaid orders from this outlet and record the payment.',
+    description: 'Ring up sales, take payment and check out orders waiting at this outlet.',
     createLabel: 'Start a sale',
     columns: [
       { key: 'receipt', label: 'Receipt' },
@@ -121,7 +121,7 @@ export const workspaceModules: Record<string, ModuleConfig> = {
       field('variants', 'Variants (Name | SKU | Cost | Price | Stock, one per line)', 'textarea'),
       field('bundles', 'Bundles (Product name or SKU : quantity : discount %, one per line)', 'textarea'),
     ],
-    actions: ['Import CSV', 'Create brand', 'Create unit'],
+    actions: ['Import CSV', 'Create brand'],
     rowActions: ['Adjust availability', 'Generate barcode', 'Generate QR code'],
   },
   inventory: {

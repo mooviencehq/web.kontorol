@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Ban, CheckCircle2, Eye, EyeOff, RefreshCw, Save, Search } from 'lucide-react'
+import { Ban, Banknote, Check, CheckCircle2, Eye, EyeOff, RefreshCw, Save, Search, X } from 'lucide-react'
+import { ActionSheet, ConfirmDialog, DetailsDialog, RowActionsButton, type ConfirmSpec, type DetailItem } from '@/components/ui/app-dialog'
 import { platformAdminService } from '@/services/platform-admin.service'
 import { handleError, handleSuccess } from '@/lib/error-handler'
 import { TableRowsSkeleton } from '@/features/business-dashboard/components/dashboard-skeleton'
@@ -43,7 +44,9 @@ export function TenantDirectoryPanel() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(true)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<any | null>(null)
+  const [acting, setActing] = useState<any | null>(null)
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -63,20 +66,21 @@ export function TenantDirectoryPanel() {
     return () => window.clearTimeout(timer)
   }, [load, search])
 
-  async function toggle(row: any) {
-    const suspended = row.active === false || String(row.status).toLowerCase() === 'suspended'
-    const reason = suspended ? null : window.prompt(`Suspend ${row.name}? Their team will be signed out. Reason:`, 'Non-payment')
-    if (!suspended && reason === null) return
-    setBusyId(row.id)
-    try {
-      if (suspended) await platformAdminService.activateTenant(row.id)
-      else await platformAdminService.suspendTenant(row.id, reason || undefined)
-      handleSuccess(suspended ? `${row.name} reactivated` : `${row.name} suspended`)
-      await load()
-    } catch (error) {
-      handleError(error, 'Could not update the business')
-    } finally {
-      setBusyId(null)
+  const isSuspended = (row: any) => row.active === false || String(row.status).toLowerCase() === 'suspended'
+
+  function toggle(row: any) {
+    setViewing(null)
+    if (isSuspended(row)) {
+      setConfirm({
+        icon: CheckCircle2, title: `Reactivate ${row.name}?`, text: 'Their team will be able to sign in and trade again.', confirmLabel: 'Reactivate',
+        run: async () => { await platformAdminService.activateTenant(row.id); handleSuccess(`${row.name} reactivated`); await load() },
+      })
+    } else {
+      setConfirm({
+        icon: Ban, tone: 'danger', title: `Suspend ${row.name}?`, text: 'Everyone on their team is signed out immediately and cannot sign back in until you reactivate the business.', confirmLabel: 'Suspend business',
+        input: { label: 'Reason', placeholder: 'e.g. Non-payment', required: true, initial: 'Non-payment' },
+        run: async (reason) => { await platformAdminService.suspendTenant(row.id, reason); handleSuccess(`${row.name} suspended`); await load() },
+      })
     }
   }
 
@@ -97,7 +101,7 @@ export function TenantDirectoryPanel() {
           <thead><tr><th>Business</th><th>Plan</th><th>Status</th><th>Wallet</th><th>Created</th><th aria-label="Actions" /></tr></thead>
           <tbody>
             {loading && !rows.length ? <TableRowsSkeleton columns={6} rows={6} /> : rows.length ? rows.map((row) => {
-              const suspended = row.active === false || String(row.status).toLowerCase() === 'suspended'
+              const suspended = isSuspended(row)
               return (
                 <tr key={row.id}>
                   <td><b>{row.name}</b><small>{row.slug} · {row.email || 'no email'}</small></td>
@@ -106,9 +110,7 @@ export function TenantDirectoryPanel() {
                   <td>{naira(row.balance)}{Number(row.clearingBalance) ? <small>{naira(row.clearingBalance)} clearing</small> : null}</td>
                   <td>{row.createdAt ? new Date(row.createdAt).toLocaleDateString() : '—'}</td>
                   <td className="admin-actions">
-                    <button className={suspended ? 'outline-button' : 'outline-button danger'} type="button" disabled={busyId === row.id} onClick={() => void toggle(row)}>
-                      {suspended ? <><CheckCircle2 size={14} /> Reactivate</> : <><Ban size={14} /> Suspend</>}
-                    </button>
+                    <RowActionsButton label={row.name} onClick={() => setActing(row)} />
                   </td>
                 </tr>
               )
@@ -117,6 +119,44 @@ export function TenantDirectoryPanel() {
         </table>
       </div>
       <Pager page={page} total={total} limit={20} onPage={setPage} />
+      {viewing && (
+        <DetailsDialog
+          title={viewing.name}
+          subtitle={`${viewing.slug}.kontorol.com`}
+          onClose={() => setViewing(null)}
+          items={[
+            ['Owner email', viewing.email],
+            ['Phone', viewing.phone],
+            ['Plan', viewing.plan],
+            ['Status', <span key="s" className={`status-pill ${isSuspended(viewing) ? 'red' : viewing.trial ? 'amber' : 'green'}`}>{isSuspended(viewing) ? 'Suspended' : viewing.status || 'Active'}</span>],
+            ['Trial ends', viewing.trialEndsAt ? new Date(viewing.trialEndsAt).toLocaleDateString() : null],
+            ['Available balance', naira(viewing.balance)],
+            ['Clearing balance', naira(viewing.clearingBalance)],
+            ['Outlets', viewing.branchCount ?? viewing.branches?.length],
+            ['Team members', viewing.userCount ?? viewing.users?.length],
+            ['Suspension reason', viewing.suspensionReason || viewing.suspendedReason],
+            ['Created', when(viewing.createdAt)],
+            ['Business ID', <code key="id" className="admin-code">{viewing.id}</code>],
+          ]}
+          footer={isSuspended(viewing)
+            ? <button className="outline-button" type="button" onClick={() => toggle(viewing)}><CheckCircle2 size={14} /> Reactivate</button>
+            : <button className="outline-button danger" type="button" onClick={() => toggle(viewing)}><Ban size={14} /> Suspend</button>}
+        />
+      )}
+      {acting && (
+        <ActionSheet
+          title={acting.name}
+          subtitle={`${acting.slug} · ${acting.plan || 'No plan'}`}
+          onClose={() => setActing(null)}
+          actions={[
+            { label: 'View details', description: 'Owner, plan, wallet and outlets', icon: Eye, onSelect: () => setViewing(acting) },
+            isSuspended(acting)
+              ? { label: 'Reactivate business', description: 'Let the team sign in again', icon: CheckCircle2, onSelect: () => toggle(acting) }
+              : { label: 'Suspend business', description: 'Sign the team out and block access', icon: Ban, tone: 'danger', onSelect: () => toggle(acting) },
+          ]}
+        />
+      )}
+      {confirm && <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />}
     </section>
   )
 }
@@ -127,7 +167,9 @@ export function WithdrawalsPanel() {
   const [rows, setRows] = useState<any[]>([])
   const [status, setStatus] = useState('pending')
   const [loading, setLoading] = useState(true)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<any | null>(null)
+  const [acting, setActing] = useState<any | null>(null)
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -143,28 +185,20 @@ export function WithdrawalsPanel() {
 
   useEffect(() => { void load() }, [load])
 
-  async function move(row: any, next: 'approved' | 'processing' | 'paid' | 'rejected') {
-    let payoutReference: string | undefined
-    let note: string | undefined
-    if (next === 'paid') {
-      const ref = window.prompt(`Bank transfer reference for ${naira(row.amount)} to ${row.accountName}:`)
-      if (!ref) return
-      payoutReference = ref
-    }
-    if (next === 'rejected') {
-      const reason = window.prompt('Reason for rejecting (shown to the business):')
-      if (reason === null) return
-      note = reason
-    }
-    setBusyId(row.id)
-    try {
-      await platformAdminService.processWithdrawal(row.id, { status: next, payoutReference, note })
+  function move(row: any, next: 'approved' | 'paid' | 'rejected') {
+    setViewing(null)
+    const amount = naira(row.amount)
+    const update = async (body: { status: string; payoutReference?: string; note?: string }) => {
+      await platformAdminService.processWithdrawal(row.id, body as any)
       handleSuccess(`Withdrawal ${next}`)
       await load()
-    } catch (error) {
-      handleError(error, 'Could not update the withdrawal')
-    } finally {
-      setBusyId(null)
+    }
+    if (next === 'approved') {
+      setConfirm({ icon: Check, title: `Approve ${amount}?`, text: `Approve the withdrawal for ${row.businessName || 'this business'}. You will still need to send the bank transfer and mark it paid.`, confirmLabel: 'Approve', run: () => update({ status: 'approved' }) })
+    } else if (next === 'paid') {
+      setConfirm({ icon: Banknote, title: `Mark ${amount} as paid`, text: `Record the bank transfer to ${row.accountName} (${row.bankName} · ${row.accountNumber}).`, confirmLabel: 'Mark paid', input: { label: 'Transfer reference', placeholder: 'Bank or provider reference', required: true }, run: (ref) => update({ status: 'paid', payoutReference: ref }) })
+    } else {
+      setConfirm({ icon: X, tone: 'danger', title: `Reject ${amount}?`, text: 'The amount goes back to the business wallet. The reason is shown to the business.', confirmLabel: 'Reject withdrawal', input: { label: 'Reason', placeholder: 'e.g. Account name does not match', required: true }, run: (note) => update({ status: 'rejected', note }) })
     }
   }
 
@@ -190,15 +224,52 @@ export function WithdrawalsPanel() {
                 <td>{when(row.createdAt)}{row.note ? <small>{row.note}</small> : null}</td>
                 <td><span className={`status-pill ${row.status === 'paid' ? 'green' : row.status === 'rejected' || row.status === 'cancelled' ? 'red' : row.status === 'pending' ? 'amber' : 'blue'}`}>{row.status}</span>{row.payoutReference ? <small>Ref {row.payoutReference}</small> : null}</td>
                 <td className="admin-actions">
-                  {row.status === 'pending' && <button className="outline-button" type="button" disabled={busyId === row.id} onClick={() => void move(row, 'approved')}>Approve</button>}
-                  {(row.status === 'approved' || row.status === 'processing') && <button className="primary-button" type="button" disabled={busyId === row.id} onClick={() => void move(row, 'paid')}>Mark paid</button>}
-                  {['pending', 'approved', 'processing'].includes(row.status) && <button className="outline-button danger" type="button" disabled={busyId === row.id} onClick={() => void move(row, 'rejected')}>Reject</button>}
+                  <RowActionsButton label={`${row.businessName || 'withdrawal'} ${naira(row.amount)}`} onClick={() => setActing(row)} />
                 </td>
               </tr>
             )) : <tr><td colSpan={6} className="admin-empty">Nothing here.</td></tr>}
           </tbody>
         </table>
       </div>
+      {viewing && (
+        <DetailsDialog
+          title={`Withdrawal ${naira(viewing.amount)}`}
+          subtitle={viewing.businessName}
+          onClose={() => setViewing(null)}
+          items={[
+            ['Business', viewing.businessName],
+            ['Status', viewing.status],
+            ['Amount', naira(viewing.amount)],
+            ['Fee', viewing.fee !== undefined ? naira(viewing.fee) : null],
+            ['Account name', viewing.accountName],
+            ['Bank', viewing.bankName],
+            ['Account number', viewing.accountNumber],
+            ['Transfer reference', viewing.payoutReference],
+            ['Note', viewing.note],
+            ['Requested', when(viewing.createdAt)],
+            ['Processed', when(viewing.processedAt || viewing.updatedAt)],
+          ]}
+          footer={<>
+            {viewing.status === 'pending' && <button className="outline-button" type="button" onClick={() => move(viewing, 'approved')}><Check size={14} /> Approve</button>}
+            {(viewing.status === 'approved' || viewing.status === 'processing') && <button className="outline-button" type="button" onClick={() => move(viewing, 'paid')}><Banknote size={14} /> Mark paid</button>}
+            {['pending', 'approved', 'processing'].includes(viewing.status) && <button className="outline-button danger" type="button" onClick={() => move(viewing, 'rejected')}><X size={14} /> Reject</button>}
+          </>}
+        />
+      )}
+      {acting && (
+        <ActionSheet
+          title={`Withdrawal ${naira(acting.amount)}`}
+          subtitle={`${acting.businessName || '—'} · ${acting.status}`}
+          onClose={() => setActing(null)}
+          actions={[
+            { label: 'View details', description: 'Bank account, reference and history', icon: Eye, onSelect: () => setViewing(acting) },
+            ...(acting.status === 'pending' ? [{ label: 'Approve', description: 'Accept the request before paying it out', icon: Check, onSelect: () => move(acting, 'approved') }] : []),
+            ...((acting.status === 'approved' || acting.status === 'processing') ? [{ label: 'Mark as paid', description: 'Record the bank transfer reference', icon: Banknote, onSelect: () => move(acting, 'paid') }] : []),
+            ...(['pending', 'approved', 'processing'].includes(acting.status) ? [{ label: 'Reject', description: 'Return the amount to the business wallet', icon: X, tone: 'danger' as const, onSelect: () => move(acting, 'rejected') }] : []),
+          ]}
+        />
+      )}
+      {confirm && <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />}
     </section>
   )
 }
@@ -213,6 +284,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   email: 'Email',
   marketplace: 'Marketplaces',
   storefront: 'Storefront domains',
+  ai: 'AI assistant',
 }
 
 export function PlatformSettingsPanel() {
@@ -309,6 +381,8 @@ export function AuditLogPanel() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
+  const [viewing, setViewing] = useState<any | null>(null)
+  const [acting, setActing] = useState<any | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -338,21 +412,49 @@ export function AuditLogPanel() {
       </div>
       <div className="table-wrap">
         <table className="data-table admin-table">
-          <thead><tr><th>When</th><th>Who</th><th>Business</th><th>Action</th><th>Result</th></tr></thead>
+          <thead><tr><th>When</th><th>Who</th><th>Business</th><th>Action</th><th>Result</th><th aria-label="Actions" /></tr></thead>
           <tbody>
-            {loading && !rows.length ? <TableRowsSkeleton columns={5} rows={8} /> : rows.length ? rows.map((row) => (
+            {loading && !rows.length ? <TableRowsSkeleton columns={6} rows={8} /> : rows.length ? rows.map((row) => (
               <tr key={row.id}>
                 <td>{when(row.createdAt)}<small>{row.ipAddress || ''}</small></td>
                 <td>{row.userName || '—'}<small>{row.userEmail || ''}</small></td>
                 <td>{row.businessName || 'Platform'}</td>
                 <td><code className="admin-code">{row.action}</code><small>{row.description}</small></td>
                 <td><span className={`status-pill ${row.success ? 'green' : 'red'}`}>{row.success ? 'OK' : 'Failed'}</span></td>
+                <td className="admin-actions"><RowActionsButton label={row.action} onClick={() => setActing(row)} /></td>
               </tr>
-            )) : <tr><td colSpan={5} className="admin-empty">No activity recorded yet.</td></tr>}
+            )) : <tr><td colSpan={6} className="admin-empty">No activity recorded yet.</td></tr>}
           </tbody>
         </table>
       </div>
       <Pager page={page} total={total} limit={25} onPage={setPage} />
+      {acting && (
+        <ActionSheet
+          title={acting.action}
+          subtitle={`${acting.userEmail || 'System'} · ${when(acting.createdAt)}`}
+          onClose={() => setActing(null)}
+          actions={[{ label: 'View details', description: 'Who, where, entity and changes', icon: Eye, onSelect: () => setViewing(acting) }]}
+        />
+      )}
+      {viewing && (
+        <DetailsDialog
+          title={viewing.action}
+          subtitle={viewing.description}
+          onClose={() => setViewing(null)}
+          items={[
+            ['When', when(viewing.createdAt)],
+            ['Result', <span key="r" className={`status-pill ${viewing.success ? 'green' : 'red'}`}>{viewing.success ? 'OK' : 'Failed'}</span>],
+            ['User', viewing.userName],
+            ['Email', viewing.userEmail],
+            ['Business', viewing.businessName || 'Platform'],
+            ['IP address', viewing.ipAddress],
+            ['Entity', [viewing.entityType, viewing.entityId].filter(Boolean).join(' · ')],
+            ['Error', viewing.errorMessage],
+            ['User agent', viewing.userAgent],
+            ...(viewing.metadata || viewing.changes ? [['Details', <pre key="m" className="admin-json">{JSON.stringify(viewing.changes || viewing.metadata, null, 2)}</pre>] as DetailItem] : []),
+          ]}
+        />
+      )}
     </section>
   )
 }

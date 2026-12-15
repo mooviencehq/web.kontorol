@@ -52,7 +52,7 @@ export default function ToastContainer() {
                 alignItems: 'flex-start',
                 gap: 10,
                 color: '#1f2937',
-                fontSize: 13,
+                fontSize: 15,
                 lineHeight: 1.4,
               }}
             >

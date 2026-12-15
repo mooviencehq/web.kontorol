@@ -1,4 +1,5 @@
 'use client'
+import { useConfirm } from '@/components/ui/app-dialog'
 
 import { useCallback, useEffect, useState } from 'react'
 import { CheckCircle2, Copy, Globe, KeyRound, RefreshCw, Send, ShieldCheck } from 'lucide-react'
@@ -26,6 +27,7 @@ function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
 // ─── Marketplace webhooks ─────────────────────────────────────────────
 
 export function MarketplaceWebhooksPanel({ canManage }: { canManage: boolean }) {
+  const [confirmAction, confirmDialog] = useConfirm()
   const [items, setItems] = useState<any[]>([])
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -51,7 +53,7 @@ export function MarketplaceWebhooksPanel({ canManage }: { canManage: boolean }) 
   }, [load])
 
   async function rotate(item: any) {
-    if (!window.confirm(`Generate a new webhook secret for ${item.platform}? The old one stops working immediately.`)) return
+    if (!(await confirmAction({ title: `Generate a new secret for ${item.platform}?`, text: 'The old secret stops working immediately. Update it in the marketplace dashboard straight away.', confirmLabel: 'Generate new secret', tone: 'danger' }))) return
     setBusy(item.id)
     try {
       const data = await marketplaceService.rotateWebhookSecret(item.id)
@@ -107,6 +109,7 @@ export function MarketplaceWebhooksPanel({ canManage }: { canManage: boolean }) 
           </article>
         ))}
       </div>
+      {confirmDialog}
     </section>
   )
 }

@@ -212,7 +212,7 @@ export default function LoginPage() {
             </>
           )}
         </div>
-        <div className="auth-legal"><span>© 2024 Kontorol</span><span><a href="#help">Help center</a><a href="#privacy">Privacy</a></span></div>
+        <div className="auth-legal"><span>© {new Date().getFullYear()} Kontorol Limited</span><span><a href="#help">Help center</a><a href="#privacy">Privacy</a></span></div>
       </section>
       {toast && (
         <div className="toast-message toast-error" role="status">

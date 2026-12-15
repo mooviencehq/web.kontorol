@@ -9,6 +9,7 @@ import {
   Package,
   Receipt,
   Settings,
+  Sparkles,
   ShoppingCart,
   Store,
   Users,
@@ -94,6 +95,7 @@ export const workspaceNavigation: readonly WorkspaceNavigationGroup[] = [
   {
     label: 'INSIGHTS',
     items: [
+      { label: 'AI assistant', section: 'ai', icon: Sparkles, roles: ['business_owner', 'branch_manager', 'accountant', 'auditor'] },
       { label: 'Reports', section: 'reports', icon: FileBarChart, roles: ['business_owner', 'branch_manager', 'accountant', 'sales_representative', 'auditor'] },
       { label: 'Team & access', section: 'team', icon: Users, roles: ['business_owner', 'branch_manager', 'auditor'] },
     ],

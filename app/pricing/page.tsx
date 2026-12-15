@@ -51,9 +51,9 @@ export default function PricingPage() {
           <p>Core tools for a clearer view of your business operations.</p>
           <div className="pricing-detail-price"><strong>₦0</strong><span>for the first 30 days<br />during early access</span></div>
           <Link href="/auth/signup" className="button-primary price-cta">Start your free trial <ArrowRight size={16} /></Link>
-          <small className="pricing-no-card">No card required for the frontend preview</small>
+          <small className="pricing-no-card">No card required to start</small>
           <div className="pricing-included-list">
-            <b>Included in the preview</b>
+            <b>Included in your trial</b>
             {included.map((item) => <span key={item}><Check size={14} />{item}</span>)}
           </div>
         </article>
@@ -76,14 +76,14 @@ export default function PricingPage() {
         <div><span className="eyebrow"><CircleHelp size={13} /> PRICING QUESTIONS</span><h2>Clear answers.<br /><em>No surprises.</em></h2></div>
         <div className="home-faq-list">
           <details><summary>Will I be charged after 30 days?</summary><p>No payment is collected in this frontend preview. Production billing and subscription terms must be published before any paid plan is activated.</p></details>
-          <details><summary>Do I need a payment card to try the preview?</summary><p>No. The current sign-up and dashboard experiences are mock frontend interactions and do not collect payment details.</p></details>
+          <details><summary>Do I need a payment card to start the trial?</summary><p>No. You can sign up and use Kontorol during the free trial without adding a payment card.</p></details>
           <details><summary>Are integrations and support included already?</summary><p>The product pages describe intended workflows. Payment, marketplace, email, and support integrations need production services and any associated terms will be communicated before launch.</p></details>
         </div>
       </section>
 
       <section className="marketing-bottom-cta">
         <span className="eyebrow">YOUR BUSINESS, IN BETTER FOCUS</span>
-        <h2>Explore the preview at your pace.</h2>
+        <h2>Run your business at your pace.</h2>
         <p>Get a closer look at the connected business workspace.</p>
         <Link href="/auth/signup" className="button-white">Start your free trial <ArrowRight size={16} /></Link>
       </section>

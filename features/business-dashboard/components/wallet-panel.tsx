@@ -1,4 +1,5 @@
 'use client'
+import { useConfirm } from '@/components/ui/app-dialog'
 
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowDownToLine, Clock3, Landmark, Wallet, X } from 'lucide-react'
@@ -68,6 +69,7 @@ const STATUS_TONE: Record<Withdrawal['status'], string> = {
  * clearance period) and can then be withdrawn to a bank account.
  */
 export default function WalletPanel({ canWithdraw }: { canWithdraw: boolean }) {
+  const [confirmAction, confirmDialog] = useConfirm()
   const [wallet, setWallet] = useState<WalletData | null>(null)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
@@ -110,7 +112,7 @@ export default function WalletPanel({ canWithdraw }: { canWithdraw: boolean }) {
   }
 
   async function cancel(id: string) {
-    if (!window.confirm('Cancel this withdrawal? The amount goes back to your available balance.')) return
+    if (!(await confirmAction({ title: 'Cancel this withdrawal?', text: 'The amount goes back to your available balance.', confirmLabel: 'Cancel withdrawal', tone: 'danger' }))) return
     try {
       await financeService.cancelWithdrawal(id)
       handleSuccess('Withdrawal cancelled')
@@ -272,6 +274,7 @@ export default function WalletPanel({ canWithdraw }: { canWithdraw: boolean }) {
           ) : <p className="wallet-empty">Paid online orders will show up here.</p>}
         </div>
       </div>
+      {confirmDialog}
     </section>
   )
 }

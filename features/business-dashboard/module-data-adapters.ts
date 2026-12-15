@@ -60,8 +60,29 @@ function stringId(record: any): string | undefined {
   return idOf(record)
 }
 
+const IMAGE_KEYS = ['images', 'image', 'imageUrl', 'photoUrl', 'avatarUrl', 'logoUrl', 'coverImageUrl', 'receiptUrl', 'attachmentUrl', 'attachments', 'proofUrl', 'documentUrl']
+
+/** Every image URL on a record (and its nested product), for the View dialog. */
+function collectImages(record: any, depth = 0): string[] {
+  if (!record || typeof record !== 'object' || depth > 1) return []
+  const out: string[] = []
+  const push = (value: any) => {
+    if (!value) return
+    if (Array.isArray(value)) return value.forEach(push)
+    const url = typeof value === 'string' ? value : value.url || value.secureUrl || value.src
+    if (typeof url === 'string' && /^(https?:|data:image|\/)/.test(url.trim())) out.push(url.trim())
+  }
+  for (const key of IMAGE_KEYS) push(record[key])
+  for (const nested of ['product', 'customer', 'supplier']) out.push(...collectImages(record[nested], depth + 1))
+  return [...new Set(out)]
+}
+
 function rowsWithIds(records: any[], map: (record: any) => Record<string, string>): ModuleRowData[] {
-  return records.map((record) => ({ ...map(record), _backendId: stringId(record) ?? '' }))
+  return records.map((record) => ({
+    ...map(record),
+    _images: collectImages(record).join('\n'),
+    _backendId: stringId(record) ?? '',
+  }))
 }
 
 const listParams = { limit: 100 }
@@ -680,7 +701,7 @@ const actionSupport: Record<string, readonly string[]> = {
   pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
   finance: [],
   orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup'],
-  products: ['Adjust availability', 'Generate barcode', 'Generate QR code', 'Import CSV', 'Create brand', 'Create unit'],
+  products: ['Adjust availability', 'Generate barcode', 'Generate QR code', 'Import CSV', 'Create brand'],
   inventory: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],
   customers: ['Record customer payment'],
   suppliers: ['Record supplier payment'],
@@ -733,8 +754,15 @@ export async function executeModuleAction(
   }
 
   if (section === 'products' && action === 'Import CSV') {
-    if (!values.csv?.trim()) throw new Error('Paste CSV content to import.')
-    return productService.importCsv(values.csv, context?.branchId)
+    if (!values.csv?.trim()) throw new Error('Choose a CSV file to import.')
+    const result = await productService.importCsv(values.csv, context?.branchId)
+    const errors: Array<{ row: number; field?: string; message: string }> = result?.errors || []
+    if (errors.length) {
+      const shown = errors.slice(0, 4).map((e) => (e.row > 1 ? `Row ${e.row}: ${e.message}` : e.message)).join(' · ')
+      const more = (result?.totalErrors || errors.length) - 4
+      throw new Error(`Nothing was imported. ${shown}${more > 0 ? ` · and ${more} more` : ''}`)
+    }
+    return { imported: Number(result?.imported || 0), created: result?.created }
   }
 
   if (section === 'products' && action === 'Generate barcode') {
@@ -761,8 +789,9 @@ export async function executeModuleAction(
   if (section === 'products' && action === 'Create brand') {
     if (!values.name?.trim()) throw new Error('Enter a brand name.')
     await productService.createBrand({
-      name: values.name,
-      slug: values.slug || undefined,
+      name: values.name.trim(),
+      // Slug is always generated from the brand name.
+      slug: values.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || undefined,
       description: values.description || undefined,
     })
     return

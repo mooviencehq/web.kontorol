@@ -98,7 +98,7 @@ export default function PwaRegistration() {
         background: '#231b31',
         color: '#fff',
         boxShadow: '0 8px 30px rgba(0,0,0,.24)',
-        fontSize: 13,
+        fontSize: 15,
       }}
     >
       <span>{updateRegistration ? 'A Kontorol update is ready.' : 'Install Kontorol for quick access and offline POS.'}</span>

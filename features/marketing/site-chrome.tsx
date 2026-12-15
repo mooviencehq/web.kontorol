@@ -49,7 +49,7 @@ export function SiteFooter() {
         <Link href="/auth/login">Log in</Link>
         <a href="mailto:hello@kontorol.com">Contact</a>
       </div>
-      <span>© 2024 Kontorol Technologies</span>
+      <span>© {new Date().getFullYear()} Kontorol Limited</span>
     </footer>
   )
 }

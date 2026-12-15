@@ -1,4 +1,5 @@
 'use client'
+import { useConfirm } from '@/components/ui/app-dialog'
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
@@ -61,6 +62,7 @@ function formatLimit(value: number | null): string {
 }
 
 function BusinessSettings() {
+  const [confirmAction, confirmDialog] = useConfirm()
   const user = useAuthStore((s) => s.user)
   const tenantId = user?.tenantId
   const tenantSlug = user?.tenantSlug
@@ -324,7 +326,7 @@ function BusinessSettings() {
   }
 
   async function deleteBranch(branch: Branch) {
-    if (!window.confirm(`Remove ${branch.name}? Sales history is kept.`)) return
+    if (!(await confirmAction({ title: `Remove ${branch.name}?`, text: 'The outlet is removed from your business. Its sales history is kept.', confirmLabel: 'Remove outlet', tone: 'danger' }))) return
     setSaving(branch.id)
     try {
       await tenantService.removeBranch(branch.id)
@@ -753,6 +755,7 @@ function BusinessSettings() {
           </>
         )}
       </div>
+      {confirmDialog}
     </main>
   )
 }

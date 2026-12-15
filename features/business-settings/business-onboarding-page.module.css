@@ -16,7 +16,7 @@
   margin: 0 auto;
   border-bottom: 1px solid #e8e6ee;
   color: #777382;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .headerLink {
@@ -30,7 +30,7 @@
 
 .brand {
   color: #33245c;
-  font-size: 21px;
+  font-size: 23px;
   font-weight: 800;
   letter-spacing: -1px;
   text-decoration: none;
@@ -49,7 +49,7 @@
 
 .eyebrow {
   color: #7653c8;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 800;
   letter-spacing: 1.4px;
 }
@@ -65,7 +65,7 @@
 .sectionTitle p,
 .actions p {
   color: #777382;
-  font-size: 14px;
+  font-size: 16.5px;
   line-height: 1.6;
 }
 
@@ -98,12 +98,12 @@
 .sectionTitle h2 {
   margin: 0 0 3px;
   color: #282432;
-  font-size: 17px;
+  font-size: 19px;
 }
 
 .sectionTitle p {
   margin: 0;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .grid {
@@ -117,7 +117,7 @@
   display: grid;
   gap: 7px;
   color: #4a4654;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 650;
 }
 
@@ -132,7 +132,7 @@
   background: #fff;
   color: #282432;
   font: inherit;
-  font-size: 14px;
+  font-size: 16.5px;
   outline: none;
 }
 
@@ -186,15 +186,15 @@
 
 .uploadBox span {
   color: #363142;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .uploadBox small,
 .colorField small {
   color: #898592;
-  font-size: 11px;
-  font-weight: 400;
+  font-size: 14px;
+  font-weight:500;
 }
 
 .colorField {
@@ -218,7 +218,7 @@
 
 .actions p {
   margin: 0;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .actions button {
@@ -232,7 +232,7 @@
   border-radius: 10px;
   background: #6747ad;
   color: #fff;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
 }

@@ -1,4 +1,6 @@
 'use client'
+import { ActionSheet, RowActionsButton, useConfirm } from '@/components/ui/app-dialog'
+import { useRouter } from 'next/navigation'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -22,6 +24,7 @@ import { platformAdminService } from '@/services/platform-admin.service'
 import { storageService } from '@/services/storage.service'
 import type { BusinessRole } from '../roles'
 import OrderPosWorkspace from './order-pos-workspace'
+import CsvImportField from './csv-import-field'
 import WalletPanel from './wallet-panel'
 import { FinancialStatementsPanel, MarketplaceWebhooksPanel, StoreDomainPanel } from './feature-panels'
 import type { Customer, Product } from '@/types'
@@ -121,11 +124,10 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
       { key: 'isFeatured', label: 'Featured product', type: 'select', options: ['Yes', 'No'] },
     ],
     'products:Import CSV': [
-      { key: 'csv', label: 'CSV content', type: 'textarea' },
+      { key: 'csv', label: 'Product file', type: 'csvfile' },
     ],
     'products:Create brand': [
       { key: 'name', label: 'Brand name', type: 'text' },
-      { key: 'slug', label: 'Brand slug', type: 'text', required: false },
       { key: 'description', label: 'Description', type: 'textarea', required: false },
     ],
     'products:Create unit': [
@@ -221,7 +223,7 @@ function getActionFormFields(config: ModuleConfig, section: string, action: stri
       { key: 'announcement', label: 'Top announcement', type: 'text', required: false },
       { key: 'themeColor', label: 'Primary theme color', type: 'color', required: false },
       { key: 'accentColor', label: 'Accent color', type: 'color', required: false },
-      { key: 'fontFamily', label: 'Typography', type: 'select', options: ['Inter, system-ui, sans-serif', 'Georgia, serif', 'Arial, sans-serif', 'Trebuchet MS, sans-serif'], required: false },
+      { key: 'fontFamily', label: 'Typography', type: 'select', options: ['Figtree, system-ui, sans-serif', 'Inter, system-ui, sans-serif', 'Georgia, serif', 'Arial, sans-serif', 'Trebuchet MS, sans-serif'], required: false },
       { key: 'logoUrl', label: 'Store logo', type: 'image', required: false },
       { key: 'coverImageUrl', label: 'Hero cover image', type: 'image', required: false },
       { key: 'fulfilmentBranchId', label: 'Fulfilment outlet', type: 'select', optionsSource: 'branches', required: false },
@@ -315,35 +317,6 @@ function getErrorStatus(error: unknown): number | undefined {
   return undefined
 }
 
-/**
- * The POS has two jobs: ring up a new basket (cart, barcode, cash/card, works
- * offline) and check out orders that were created elsewhere (online store,
- * sales reps). The choice is remembered per device.
- */
-function PosModeSwitcher({ sale, orders }: { sale: React.ReactNode; orders: React.ReactNode }) {
-  const [mode, setMode] = useState<'sale' | 'orders'>(() => {
-    if (typeof window === 'undefined') return 'sale'
-    return window.localStorage.getItem('kontorol.posMode') === 'orders' ? 'orders' : 'sale'
-  })
-  const choose = (next: 'sale' | 'orders') => {
-    setMode(next)
-    try { window.localStorage.setItem('kontorol.posMode', next) } catch {}
-  }
-  return (
-    <div className="pos-mode">
-      <div className="pos-mode-tabs" role="tablist" aria-label="Point of sale mode">
-        <button type="button" role="tab" aria-selected={mode === 'sale'} className={mode === 'sale' ? 'active' : ''} onClick={() => choose('sale')}>
-          New sale
-        </button>
-        <button type="button" role="tab" aria-selected={mode === 'orders'} className={mode === 'orders' ? 'active' : ''} onClick={() => choose('orders')}>
-          Checkout orders
-        </button>
-      </div>
-      <div role="tabpanel">{mode === 'sale' ? sale : orders}</div>
-    </div>
-  )
-}
-
 function OfflinePosWorkspace({
   tenantId,
   branchId,
@@ -355,6 +328,7 @@ function OfflinePosWorkspace({
   branchName?: string
   canRecord: boolean
 }) {
+  const [confirmAction, confirmDialog] = useConfirm()
   const user = useAuthStore((state) => state.user)
   const [catalog, setCatalog] = useState<OfflineCatalog | null>(null)
   const [drafts, setDrafts] = useState<OfflineSaleDraft[]>([])
@@ -723,9 +697,7 @@ function OfflinePosWorkspace({
     }
     const total = updatedItems.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
     const previousTotal = draft.items.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
-    if (!window.confirm(
-      `Current catalog total: ${money(total)} (was ${money(previousTotal)}). Confirm that this exact cash amount was collected before re-queuing?`,
-    )) return
+    if (!(await confirmAction({ title: 'Confirm cash collected', text: `Current catalog total: ${money(total)} (was ${money(previousTotal)}). Confirm this exact cash amount was collected before re-queuing the sale.`, confirmLabel: 'Re-queue sale' }))) return
     const retried: OfflineSaleDraft = {
       ...draft,
       idempotencyKey: crypto.randomUUID(),
@@ -1094,7 +1066,8 @@ Thank you for your patronage!`}
         </div>
       )}
 
-      {notice && <p role="status" style={{ marginBottom: 0, fontSize: 13 }}>{notice}</p>}
+      {notice && <p role="status" style={{ marginBottom: 0, fontSize: 15 }}>{notice}</p>}
+      {confirmDialog}
     </section>
   )
 }
@@ -1109,6 +1082,7 @@ export default function WorkspaceModuleView({
   branchId,
 }: WorkspaceModuleViewProps) {
   const config = suppliedConfig ?? workspaceModules[section]
+  const router = useRouter()
   const authenticatedTenantId = useAuthStore((state) => state.user?.tenantId)
   const tenantSlug = useAuthStore((state) => state.user?.tenantSlug)
   const queryContext = useMemo<ModuleQueryContext>(() => ({
@@ -1123,6 +1097,7 @@ export default function WorkspaceModuleView({
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [actionRow, setActionRow] = useState<ModuleRow | null>(null)
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [formValues, setFormValues] = useState<Record<string, string>>({})
@@ -1465,13 +1440,22 @@ export default function WorkspaceModuleView({
           if (orderOptionsError) throw new Error(orderOptionsError)
           if (!orderLines.length) throw new Error('Add at least one product to the order.')
           const customer = orderCustomers.find((item) => item.id === selectedOrderCustomerId)
-          await orderService.create({
+          const created = await orderService.create({
             customerId: customer?.id,
             customerName: customer ? customerName(customer) : 'Walk-in customer',
             channel: formValues.channel,
             branchId: queryContext.branchId,
             items: orderLines.map(({ product, quantity }) => ({ productId: product.id, quantity })),
           })
+          // Go straight to the POS so the cashier can take payment without hunting for the order.
+          if (created?.id && !String((created as any).paymentStatus || '').toLowerCase().startsWith('paid')) {
+            const url = new URL(window.location.href)
+            url.pathname = url.pathname.replace(/\/orders\/?$/, '/pos')
+            url.searchParams.set('checkout', created.id)
+            setDialog(null)
+            router.push(`${url.pathname}${url.search}`)
+            return
+          }
         } else {
           if (!crud?.create) throw new Error('Creating records is not supported by this module API.')
           await crud.create(formValues)
@@ -1491,7 +1475,7 @@ export default function WorkspaceModuleView({
           setToast(`${config.title} exported as CSV.`)
         } else {
           const globalAction = ['Configure storefront', 'Add delivery zone', 'Run report', 'Create category']
-          if (!dialog.row && !globalAction.includes(dialog.action)) {
+          if (!dialog.row && !globalAction.includes(dialog.action) && !(config.actions ?? []).includes(dialog.action)) {
             throw new Error(`Select a record before running ${dialog.action.toLowerCase()}.`)
           }
           const result = await executeModuleAction(section, dialog.action, dialog.row, formValues, queryContext)
@@ -1517,6 +1501,13 @@ export default function WorkspaceModuleView({
               anchor.href = qr.qrDataUrl
               anchor.download = `product-qr-${qr.payload.replace(/[^a-zA-Z0-9]+/g, '-')}.png`
               anchor.click()
+            } else if (result && typeof result === 'object' && 'imported' in result) {
+              const created = (result as { created?: { categories?: number; brands?: number } }).created
+              const extras = [created?.categories ? `${created.categories} new categor${created.categories === 1 ? 'y' : 'ies'}` : '', created?.brands ? `${created.brands} new brand${created.brands === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')
+              await refreshRows()
+              setToast(`Imported ${(result as { imported: number }).imported} products${extras ? ` (${extras})` : ''}.`)
+              setDialog(null)
+              return
             } else {
               downloadJson(`${config.title}-${dialog.action}`, result)
             }
@@ -1550,6 +1541,14 @@ export default function WorkspaceModuleView({
     } finally {
       setIsSaving(false)
     }
+  }
+
+  function rowActionsFor(row: ModuleRow): string[] {
+    return (config.rowActions ?? []).filter((action) =>
+      isModuleActionSupported(section, action)
+      && !(section === 'settings' && action === 'Edit setting'
+        && !['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter', 'status'].includes(row.setting)),
+    )
   }
 
   const activeDialogTitle = dialog?.kind === 'create'
@@ -1591,23 +1590,15 @@ export default function WorkspaceModuleView({
       </div>
 
       {section === 'pos' && canRecord && (
-        <PosModeSwitcher
-          sale={(
-            <OfflinePosWorkspace
-              tenantId={authenticatedTenantId}
-              branchId={branchId}
-              branchName={branch}
-              canRecord={canRecord}
-            />
-          )}
-          orders={(
-            <OrderPosWorkspace
-              branchId={branchId}
-              branchName={branch}
-              canRecord={canRecord}
-            />
-          )}
-        />
+        <div className="pos-screen">
+          <OrderPosWorkspace branchId={branchId} branchName={branch} canRecord={canRecord} />
+          <OfflinePosWorkspace
+            tenantId={authenticatedTenantId}
+            branchId={branchId}
+            branchName={branch}
+            canRecord={canRecord}
+          />
+        </div>
       )}
 
       {section === 'finance' && (
@@ -1617,8 +1608,9 @@ export default function WorkspaceModuleView({
       {section === 'online-store' && <StoreDomainPanel canManage={role === 'business_owner'} />}
       {section === 'reports' && <FinancialStatementsPanel canView={['business_owner', 'accountant', 'auditor'].includes(String(role))} />}
 
-      {loadError && <p className="module-error" role="alert">Could not load live data: {loadError}</p>}
+      {loadError && <p className="module-error" role="alert">Could not load these records: {loadError}</p>}
 
+      {section !== 'pos' && (<>
       <div className="module-summary-cards" aria-busy={showSkeleton}>
         {showSkeleton ? [0, 1].map((index) => (
           <article className="kpi-card skel-card" key={index}>
@@ -1627,21 +1619,21 @@ export default function WorkspaceModuleView({
             <Bone width="55%" height={9} />
           </article>
         )) : <>
-        <article className="kpi-card"><span>Total records</span><b>{rows.length}</b><small>From the authenticated API</small></article>
+        <article className="kpi-card"><span>Total records</span><b>{rows.length}</b><small>In this workspace</small></article>
         <article className="kpi-card"><span>Needs attention</span><b>{attentionCount}</b><small>{chartColumn?.label ?? 'Records'} flagged for follow-up</small></article>
         </>}
       </div>
 
       <section className="panel module-chart-panel" aria-label={`${config.title} overview chart`}>
-        <div className="panel-heading"><div><h2>{chartColumn ? `Records by ${chartColumn.label.toLowerCase()}` : 'Records overview'}</h2><p>Breakdown of records returned by the API.</p></div><span className="module-chart-total">{rows.length} total</span></div>
+        <div className="panel-heading"><div><h2>{chartColumn ? `Records by ${chartColumn.label.toLowerCase()}` : 'Records overview'}</h2><p>How your records are spread out.</p></div><span className="module-chart-total">{rows.length} total</span></div>
         {chartData.length ? (
           <div className="module-chart">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
                 <CartesianGrid stroke="#f0edf4" strokeDasharray="3 4" vertical={false}/>
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#89838e', fontSize: 10 }} dy={8}/>
-                <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#89838e', fontSize: 10 }}/>
-                <Tooltip cursor={{ fill: '#f8f5fc' }} contentStyle={{ border: '1px solid #eeeaf4', borderRadius: 10, fontSize: 11 }}/>
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#89838e', fontSize: 13 }} dy={8}/>
+                <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#89838e', fontSize: 13 }}/>
+                <Tooltip cursor={{ fill: '#f8f5fc' }} contentStyle={{ border: '1px solid #eeeaf4', borderRadius: 10, fontSize: 13.5 }}/>
                 <Bar dataKey="count" name="Records" fill="#8053d4" radius={[5, 5, 0, 0]} maxBarSize={42}/>
               </BarChart>
             </ResponsiveContainer>
@@ -1652,10 +1644,11 @@ export default function WorkspaceModuleView({
           </div>
         ) : <p className="module-chart-empty">No records to summarize.</p>}
       </section>
+      </>)}
 
       <section className="panel workspace-module-panel">
         <div className="panel-heading">
-          <div><h2>{config.title} register</h2><p>Search, review, and manage live records.</p></div>
+          <div><h2>{section === 'pos' ? 'Sales transactions' : `${config.title} register`}</h2><p>{section === 'pos' ? 'Every sale recorded at this outlet. Open one to view, refund or reprint.' : 'Search, review and manage your records.'}</p></div>
           <div style={{ display: 'flex', gap: 8 }}>
             {section === 'online-store' && tenantSlug && (
               <a className="outline-button" href={`/store/${tenantSlug}`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
@@ -1688,17 +1681,22 @@ export default function WorkspaceModuleView({
             </thead>
             <tbody>
               {visibleRows.length ? visibleRows.map((row) => {
-                const rowActions = (config.rowActions ?? []).filter((action) =>
-                  isModuleActionSupported(section, action)
-                  && !(section === 'settings' && action === 'Edit setting'
-                    && !['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter', 'status'].includes(row.setting)),
-                )
+                const rowActions = rowActionsFor(row)
                 const hasActions = Boolean(rowActions.length || (crud?.update && row._backendId) || (crud?.remove && row._backendId))
                 const canEditSetting = section === 'settings'
                   && ['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter', 'status'].includes(row.setting)
                 const isEditingSetting = editingSetting === row._rowId
                 return (
-                  <tr key={row._rowId}>
+                  <tr
+                    key={row._rowId}
+                    onClick={(event) => {
+                      // On phones the whole card opens the actions dialog.
+                      if (!window.matchMedia('(max-width: 820px)').matches) return
+                      if ((event.target as HTMLElement).closest('button, a, input, select, textarea, label')) return
+                      if (section === 'settings') return
+                      setActionRow(row)
+                    }}
+                  >
                     {config.columns.map((column) => (
                       <td
                         key={column.key}
@@ -1759,38 +1757,7 @@ export default function WorkspaceModuleView({
                           }}
                         ><Pencil size={13} /> Edit</button>
                       ) : (
-                        <button
-                          className="more-button row-more"
-                          type="button"
-                          aria-label={`Actions for ${row[config.columns[0]?.key] ?? config.title}`}
-                          aria-expanded={openMenuId === row._rowId}
-                          onClick={(event) => toggleRowMenu(event, row._rowId, 1 + (!readOnly ? rowActions.length + Number(Boolean(crud?.update && row._backendId)) + Number(Boolean(crud?.remove && row._backendId)) : 0))}
-                        >
-                          <Ellipsis size={18} />
-                        </button>
-                      )}
-                      {openMenuId === row._rowId && menuPosition && typeof document !== 'undefined' && createPortal(
-                        <div
-                          className="row-menu"
-                          role="menu"
-                          style={{
-                            position: 'fixed',
-                            top: menuPosition.top,
-                            left: menuPosition.left,
-                            right: 'auto',
-                            zIndex: 60,
-                          }}
-                        >
-                          <button type="button" role="menuitem" onClick={() => openRowDialog('view', row)}><Eye size={13} /> View details</button>
-                          {!readOnly && <>
-                            {rowActions.map((action) => (
-                              <button type="button" role="menuitem" key={action} onClick={() => openRowAction(action, row)}>{action}</button>
-                            ))}
-                            {crud?.update && row._backendId && <button type="button" role="menuitem" onClick={() => openRowDialog('edit', row)}><Pencil size={13} /> Edit</button>}
-                            {crud?.remove && row._backendId && <button className="danger-option" type="button" role="menuitem" onClick={() => openRowDialog('delete', row)}><Trash2 size={13} /> Delete</button>}
-                          </>}
-                        </div>,
-                        document.body,
+                        <RowActionsButton label={String(row[config.columns[0]?.key] ?? config.title)} onClick={() => setActionRow(row)} />
                       )}
                       {!hasActions && <span className="sr-only">No supported actions</span>}
                     </td>
@@ -1800,14 +1767,37 @@ export default function WorkspaceModuleView({
                 <TableRowsSkeleton columns={config.columns.length + 1} rows={7} />
               ) : (
                 <tr><td className="module-empty-state" colSpan={config.columns.length + 1}>
-                  {loadError ? 'Live records are unavailable.' : 'No records match this search.'}
+                  {loadError ? 'These records could not be loaded.' : 'No records match this search.'}
                 </td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <div className="table-footer"><span>Showing <b>{visibleRows.length}</b> {config.title.toLowerCase()} records</span><span>Authenticated API data</span></div>
+        <div className="table-footer"><span>Showing <b>{visibleRows.length}</b> {config.title.toLowerCase()} records</span><span>Updated just now</span></div>
       </section>
+
+      {actionRow && (
+        <ActionSheet
+          title={String(actionRow[config.columns[0]?.key] || config.title)}
+          subtitle={[config.columns[1] && actionRow[config.columns[1].key], config.title].filter(Boolean).join(' · ')}
+          onClose={() => setActionRow(null)}
+          actions={[
+            { label: 'View details', description: 'See the full record and any images', icon: Eye, onSelect: () => openRowDialog('view', actionRow) },
+            ...(!readOnly && crud?.update && actionRow._backendId
+              ? [{ label: 'Edit', description: `Change this ${config.title.toLowerCase().replace(/s$/, '')}`, icon: Pencil, onSelect: () => openRowDialog('edit', actionRow) }]
+              : []),
+            ...(!readOnly ? rowActionsFor(actionRow).map((action) => ({
+              label: action,
+              icon: rowActionIcon(action),
+              tone: /refund|return|cancel|reject|suspend|void|disconnect|deactivate/i.test(action) ? 'danger' as const : undefined,
+              onSelect: () => openRowAction(action, actionRow),
+            })) : []),
+            ...(!readOnly && crud?.remove && actionRow._backendId
+              ? [{ label: 'Delete', description: 'Remove this record permanently', icon: Trash2, tone: 'danger' as const, onSelect: () => openRowDialog('delete', actionRow) }]
+              : []),
+          ]}
+        />
+      )}
 
       {toast && (
         <div className="toast-message" role="status">
@@ -1821,41 +1811,30 @@ export default function WorkspaceModuleView({
           if (event.target === event.currentTarget && !isSaving) setDialog(null)
         }}>
           <section
-            className={`action-dialog workspace-crud-dialog ${dialog.kind === 'action' && dialog.action === 'Configure storefront' ? 'storefront-cms-dialog' : ''}`}
+            className={`action-dialog workspace-crud-dialog ${dialog.kind === 'delete' ? 'dialog-sm' : ''} ${dialog.kind === 'action' && dialog.action === 'Configure storefront' ? 'storefront-cms-dialog' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="workspace-dialog-title"
           >
             <button className="dialog-close" type="button" aria-label="Close dialog" disabled={isSaving} onClick={() => setDialog(null)}><X size={18} /></button>
-            <div className="dialog-icon"><Ellipsis size={19} /></div>
+            <div className={`dialog-icon ${dialog.kind === 'delete' ? 'danger' : ''}`}>
+              {dialog.kind === 'view' ? <Eye size={19} /> : dialog.kind === 'edit' ? <Pencil size={19} /> : dialog.kind === 'delete' ? <Trash2 size={19} /> : dialog.kind === 'create' ? <Plus size={19} /> : dialog.kind === 'action' && dialog.action === 'Import CSV' ? <CloudUpload size={19} /> : dialog.kind === 'action' && dialog.action.toLowerCase().includes('export') ? <ArrowDownToLine size={19} /> : <Ellipsis size={19} />}
+            </div>
             <h2 id="workspace-dialog-title">{activeDialogTitle}</h2>
             {dialog.kind === 'view' ? (
               <>
-                <p>Details returned by the authenticated API.</p>
-                <dl className="record-detail-list">
-                  {config.fields.map((item) => (
-                    <div key={item.key}>
-                      <dt>{item.label}</dt>
-                      <dd>
-                        {item.key === 'images' ? (
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {(dialog.row[item.key] || '').split(/[\n,]/).map((url: string) => url.trim()).filter(Boolean).map((url: string) => (
-                              <img key={url} src={url} alt="Product" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 8, border: '1px solid #eee' }} />
-                            ))}
-                            {!(dialog.row[item.key] || '').trim() && '—'}
-                          </div>
-                        ) : (
-                          dialog.row[item.key] || '—'
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="dialog-actions"><button className="primary-button" type="button" onClick={() => setDialog(null)}>Done</button></div>
+                <p>{config.title} record details.</p>
+                <RecordDetails row={dialog.row} config={config} />
+                <div className="dialog-actions">
+                  {!readOnly && crud?.update && dialog.row._backendId && (
+                    <button className="outline-button" type="button" onClick={() => openRowDialog('edit', dialog.row)}><Pencil size={14} /> Edit</button>
+                  )}
+                  <button className="primary-button" type="button" onClick={() => setDialog(null)}>Done</button>
+                </div>
               </>
             ) : dialog.kind === 'delete' ? (
               <>
-                <p>This permanently deletes <strong>{dialog.row[config.columns[0]?.key]}</strong> through the backend.</p>
+                <p>This permanently deletes <strong>{dialog.row[config.columns[0]?.key]}</strong>. This cannot be undone.</p>
                 <div className="dialog-actions">
                   <button className="outline-button" type="button" disabled={isSaving} onClick={() => setDialog(null)}>Keep record</button>
                   <button className="primary-button destructive-button" type="button" disabled={isSaving} onClick={handleDelete}>{isSaving ? 'Deleting…' : 'Delete record'}</button>
@@ -1866,8 +1845,11 @@ export default function WorkspaceModuleView({
                 <p>{isExportDialog
                   ? `Download a CSV file containing ${visibleRows.length} visible live ${config.title.toLowerCase()} records.`
                   : dialog.kind === 'action'
-                    ? `This action will be sent to the backend for the selected record.`
-                    : 'Enter details to save this record through the backend.'}</p>
+                    ? ({
+                        'Import CSV': 'Add many products at once from a spreadsheet file.',
+                        'Create brand': 'Brands help you group and filter products. The slug is created from the name.',
+                      } as Record<string, string>)[dialog.action] ?? (dialog.row ? `Apply “${dialog.action.toLowerCase()}” to this record.` : `Run “${dialog.action.toLowerCase()}”.`)
+                    : 'Enter the details below and save.'}</p>
                 {section === 'finance' && dialog.kind === 'action' && dialog.action === 'View wallet' && walletSummary && (
                   <div className="wallet-summary-grid">
                     <article><span>Available balance</span><b>{walletSummary.currency || 'NGN'} {Number(walletSummary.availableBalance || 0).toLocaleString('en-NG')}</b></article>
@@ -1983,9 +1965,24 @@ export default function WorkspaceModuleView({
                       {(dialog.kind === 'action'
                         ? getActionFormFields(config, section, dialog.action, Boolean(dialog.row))
                         : getCrudFormFields(config, section, dialog.kind)).map((item) => (
+                        item.type === 'csvfile' ? (
+                          <div className="workspace-form-wide" key={item.key}>
+                            <CsvImportField value={formValues[item.key] ?? ''} onChange={(csv) => setFormValues((current) => ({ ...current, [item.key]: csv }))} />
+                          </div>
+                        ) : (
                         <label className={item.type === 'textarea' ? 'workspace-form-wide' : ''} key={item.key}>
                           <span>{item.label}</span>
-                          {section === 'online-store' && dialog.kind === 'action' && dialog.action === 'Configure storefront' && item.key === 'paymentMethods' ? (
+                          {section === 'products' && dialog.kind === 'action' && dialog.action === 'Create brand' && item.key === 'name' ? (
+                            <>
+                              <input
+                                value={formValues.name ?? ''}
+                                required
+                                placeholder="e.g. Golden Penny"
+                                onChange={(event) => setFormValues((current) => ({ ...current, name: event.target.value }))}
+                              />
+                              <small className="field-hint">Slug: <code>{(formValues.name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'generated-from-name'}</code></small>
+                            </>
+                          ) : section === 'online-store' && dialog.kind === 'action' && dialog.action === 'Configure storefront' && item.key === 'paymentMethods' ? (
                             <select
                               value={cmsPaymentMethod}
                               onChange={(event) => {
@@ -2166,17 +2163,18 @@ export default function WorkspaceModuleView({
                             />
                           )}
                         </label>
+                        )
                       ))}
                     </div>
                     </>
                   )}
                   {section === 'online-store' && dialog?.kind === 'action' && dialog.action === 'Configure storefront' && (
                     <div style={{ marginTop: 16 }}>
-                      <h3 style={{ fontSize: 14, marginBottom: 8 }}>Products</h3>
-                      <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Click a product to add it to your storefront.</p>
+                      <h3 style={{ fontSize: 16, marginBottom: 8 }}>Products</h3>
+                      <p style={{ fontSize: 14, color: '#6b7280', marginBottom: 8 }}>Click a product to add it to your storefront.</p>
                       <div style={{ display: 'grid', gap: 8, maxHeight: 220, overflow: 'auto' }}>
                         {storefrontProducts.map((product: any) => (
-                          <label key={product.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                          <label key={product.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15 }}>
                             <input
                               type="checkbox"
                               checked={selectedProductIds.has(String(product.id))}
@@ -2192,14 +2190,14 @@ export default function WorkspaceModuleView({
                             <span>{product.name} — {product.sellingPrice ?? product.price}</span>
                           </label>
                         ))}
-                        {storefrontProducts.length === 0 && <p style={{ fontSize: 12 }}>No products found.</p>}
+                        {storefrontProducts.length === 0 && <p style={{ fontSize: 14 }}>No products found.</p>}
                       </div>
                     </div>
                   )}
                   <div className="dialog-actions">
                     <button className="outline-button" type="button" disabled={isSaving} onClick={() => setDialog(null)}>Cancel</button>
                     <button className="primary-button" type="submit" disabled={isSaving || (section === 'orders' && dialog?.kind === 'create' && (isLoadingOrderOptions || Boolean(orderOptionsError) || orderLines.length === 0))}>
-                      {isSaving ? 'Saving…' : isExportDialog ? 'Download CSV' : dialog.kind === 'edit' ? 'Save changes' : dialog.kind === 'action' ? Object.keys(formValues).length ? 'Apply changes' : 'Confirm' : 'Save record'} <ArrowRight size={14} />
+                      {isSaving ? 'Saving…' : isExportDialog ? 'Download CSV' : dialog.kind === 'edit' ? 'Save changes' : dialog.kind === 'action' ? dialog.action === 'Import CSV' ? 'Import products' : dialog.action === 'Create brand' ? 'Create brand' : Object.keys(formValues).length ? 'Apply changes' : 'Confirm' : 'Save record'} <ArrowRight size={14} />
                     </button>
                   </div>
                 </form>
@@ -2210,4 +2208,70 @@ export default function WorkspaceModuleView({
       )}
     </>
   )
+}
+
+/** Read-only record view: image gallery first, then every column and form field. */
+function RecordDetails({ row, config }: { row: ModuleRow; config: ModuleConfig }) {
+  const images = String(row._images || '').split('\n').map((s) => s.trim()).filter(Boolean)
+  const formImages = String(row.images || '').split(/[\n,]/).map((s) => s.trim()).filter((s) => /^(https?:|data:image|\/)/.test(s))
+  const gallery = [...new Set([...images, ...formImages])]
+  const [active, setActive] = useState(0)
+  const seen = new Set<string>()
+  const entries: { key: string; label: string }[] = []
+  const columnKeys = new Set(config.columns.map((c) => c.key))
+  for (const item of [...config.columns, ...config.fields]) {
+    const labelKey = item.label.trim().toLowerCase()
+    if (seen.has(item.key) || seen.has(labelKey) || item.key === 'images' || item.key.startsWith('_')) continue
+    // Form-only fields are shown only when the record has a value for them.
+    if (!columnKeys.has(item.key) && !String(row[item.key] ?? '').trim()) continue
+    seen.add(item.key)
+    seen.add(labelKey)
+    entries.push({ key: item.key, label: item.label })
+  }
+  return (
+    <div className="record-view">
+      {gallery.length > 0 && (
+        <div className="record-gallery">
+          <a href={gallery[active]} target="_blank" rel="noreferrer" className="record-gallery-main">
+            <img src={gallery[active]} alt="" />
+          </a>
+          {gallery.length > 1 && (
+            <div className="record-gallery-thumbs">
+              {gallery.slice(0, 8).map((url, i) => (
+                <button key={url} type="button" className={i === active ? 'active' : ''} onClick={() => setActive(i)} aria-label={`Image ${i + 1}`}>
+                  <img src={url} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <dl className="record-detail-list">
+        {entries.map(({ key, label }) => {
+          const value = row[key]
+          const isStatus = /status|condition|visibility|sync/i.test(key)
+          return (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>{value ? (isStatus ? <span className={`status-pill ${/active|connected|complete|visible|available|fulfilled|open|paid|in stock/i.test(value) ? 'green' : 'amber'}`}><i />{value}</span> : value) : '—'}</dd>
+            </div>
+          )
+        })}
+      </dl>
+    </div>
+  )
+}
+
+/** Picks a sensible icon for a module-specific row action. */
+function rowActionIcon(action: string) {
+  const a = action.toLowerCase()
+  if (/print|receipt|reprint/.test(a)) return Printer
+  if (/refund|return|cancel|reject|void/.test(a)) return X
+  if (/pay|checkout|charge/.test(a)) return CreditCard
+  if (/stock|availability|adjust/.test(a)) return RefreshCw
+  if (/barcode|qr|generate/.test(a)) return Plus
+  if (/complete|approve|fulfil|confirm|match|mark/.test(a)) return CheckCircle2
+  if (/export|download/.test(a)) return ArrowDownToLine
+  if (/sync|connect/.test(a)) return Wifi
+  return ArrowRight
 }

@@ -1,9 +1,16 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import { Figtree } from 'next/font/google'
 import Providers from '@/components/providers'
 import PwaRegistration from '@/components/pwa-registration'
 import './globals.css'
 import '../features/business-dashboard/dashboard.css'
+
+const figtree = Figtree({
+  subsets: ['latin'],
+  variable: '--font-figtree',
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
   title: 'Kontorol — Run your business. Not around it.',
@@ -40,7 +47,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={figtree.variable}>
       <body className="antialiased">
         <Providers>{children}</Providers>
         <PwaRegistration />
