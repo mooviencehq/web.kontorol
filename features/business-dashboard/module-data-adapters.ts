@@ -260,10 +260,11 @@ const adapters: Record<string, (context?: ModuleQueryContext) => Promise<ModuleR
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
       throw new Error('The settings API returned an unexpected response.')
     }
-    return Object.entries(settings).map(([key, value]) => ({
+    const editableKeys = ['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter']
+    return editableKeys.map((key) => ({
       _backendId: '',
       setting: key,
-      value: text(value),
+      value: text((settings as Record<string, unknown>)[key]),
       category: '',
       updated: '',
       owner: '',
@@ -698,9 +699,9 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
 }
 
 const actionSupport: Record<string, readonly string[]> = {
-  pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return'],
+  pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return', 'View receipt'],
   finance: [],
-  orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup'],
+  orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup', 'View receipt'],
   products: ['Adjust availability', 'Generate barcode', 'Generate QR code', 'Import CSV', 'Create brand'],
   inventory: ['Receive stock', 'Transfer stock', 'Adjust stock', 'Record damaged goods', 'Record expired goods'],
   customers: ['Record customer payment'],
@@ -712,7 +713,7 @@ const actionSupport: Record<string, readonly string[]> = {
   reports: ['Run report'],
   'missed-sales': ['Match to order'],
   team: ['Change role', 'Suspend / reactivate access'],
-  settings: ['Edit setting'],
+  settings: ['Edit setting', 'Save settings'],
 }
 
 export function isModuleActionSupported(section: string, action: string): boolean {
@@ -809,9 +810,33 @@ export async function executeModuleAction(
     return
   }
 
+  if (section === 'settings' && action === 'Save settings') {
+    const allowedKeys = ['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter']
+    const payload: Record<string, unknown> = {}
+    for (const key of allowedKeys) {
+      if (values[key] === undefined) continue
+      if (key === 'taxRate') {
+        const taxRate = numericValue(values[key])
+        if (taxRate === undefined) throw new Error('Enter a valid tax rate.')
+        payload.taxRate = taxRate
+      } else {
+        payload[key] = values[key]
+      }
+    }
+    if (payload.currency !== undefined && payload.currency !== 'NGN') {
+      throw new Error('Only NGN is supported as the active currency for now.')
+    }
+    if (payload.language !== undefined && payload.language !== 'en') {
+      throw new Error('Only English (en) is supported for now.')
+    }
+    if (!Object.keys(payload).length) throw new Error('Nothing to save.')
+    await settingsService.update(payload)
+    return
+  }
+
   if (section === 'settings' && action === 'Edit setting') {
     const key = row?.setting
-    const allowedKeys = ['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter', 'status']
+    const allowedKeys = ['currency', 'taxRate', 'receiptTemplate', 'logoUrl', 'timezone', 'language', 'receiptFooter']
     if (!key || !allowedKeys.includes(key)) throw new Error('This setting cannot be edited by the business settings API.')
     if (!values.value) throw new Error('Enter a value for this setting.')
     const settingValue = key === 'taxRate' ? numericValue(values.value) : values.value
@@ -958,8 +983,11 @@ export async function executeModuleAction(
     await purchasesService.return(requireRecordId(), { notes: values.notes })
     return
   }
-  if (section === 'orders' && action === 'Download receipt') {
-    return orderService.printReceipt(requireRecordId())
+  if (section === 'orders' && (action === 'View receipt' || action === 'Download receipt')) {
+    return orderService.get(requireRecordId())
+  }
+  if (section === 'pos' && action === 'View receipt') {
+    return posService.get(requireRecordId())
   }
   if (section === 'cash-register' && action === 'Close shift') {
     const closingBalance = numericValue(values.closingBalance)

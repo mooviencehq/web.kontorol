@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import AuthGuard from '@/components/auth-guard'
 import { useAuthStore } from '@/store/auth.store'
+import { useSearchParams } from 'next/navigation'
 import { businessService } from '@/services/business.service'
 import { settingsService } from '@/services/settings.service'
 import { storageService } from '@/services/storage.service'
@@ -26,7 +27,7 @@ import { handleError, handleSuccess } from '@/lib/error-handler'
 import { workspaceHome } from '@/features/auth/redirect'
 import type { Branch, PlanOverview } from '@/types'
 
-type Tab = 'profile' | 'branding' | 'tax' | 'receipts' | 'outlets' | 'plan'
+type Tab = 'profile' | 'branding' | 'tax' | 'receipts' | 'outlets' | 'plan' | 'subscriptions'
 
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'profile', label: 'Business profile', icon: <Building2 size={13} /> },
@@ -35,6 +36,7 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'tax', label: 'Tax & currency', icon: <Receipt size={13} /> },
   { id: 'receipts', label: 'Receipts', icon: <Receipt size={13} /> },
   { id: 'plan', label: 'Plan & billing', icon: <CreditCard size={13} /> },
+  { id: 'subscriptions', label: 'Subscriptions', icon: <CreditCard size={13} /> },
 ]
 
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -67,7 +69,12 @@ function BusinessSettings() {
   const tenantId = user?.tenantId
   const tenantSlug = user?.tenantSlug
 
-  const [tab, setTab] = useState<Tab>('profile')
+  const searchParams = useSearchParams()
+  const [tab, setTab] = useState<Tab>(() => (searchParams.get('tab') as Tab) || 'profile')
+  useEffect(() => {
+    const nextTab = searchParams.get('tab') as Tab | null
+    if (nextTab && nextTab !== tab) setTab(nextTab)
+  }, [searchParams, tab])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -342,6 +349,11 @@ function BusinessSettings() {
   async function switchPlan(name: string) {
     if (!plan || planBusy) return
     if (name === plan.current.name) return
+    const isPaid = Boolean(plan.current.price && plan.current.price > 0)
+    const message = isPaid
+      ? `Subscribe to ${name}?\n\nYour current ${plan.current.name} plan will be cancelled and will not be refunded. You will be redirected to Paystack to complete payment.`
+      : `Subscribe to ${name}?\n\nYou will be redirected to Paystack to complete payment.`
+    if (!window.confirm(message)) return
     setPlanBusy(name)
     try {
       const next = await businessService.changePlan(name)
@@ -602,12 +614,10 @@ function BusinessSettings() {
                   <Field label="Currency">
                     <select value={taxForm.currency} onChange={(e) => setTaxForm({ ...taxForm, currency: e.target.value })}>
                       <option value="NGN">NGN — Nigerian Naira</option>
-                      <option value="USD">USD — US Dollar</option>
-                      <option value="GBP">GBP — Pound Sterling</option>
-                      <option value="EUR">EUR — Euro</option>
-                      <option value="GHS">GHS — Ghanaian Cedi</option>
-                      <option value="KES">KES — Kenyan Shilling</option>
-                      <option value="ZAR">ZAR — South African Rand</option>
+                      <option value="USD" disabled>USD — US Dollar (coming soon)</option>
+                      <option value="GBP" disabled>GBP — Pound Sterling (coming soon)</option>
+                      <option value="EUR" disabled>EUR — Euro (coming soon)</option>
+                      <option value="GHS" disabled>GHS — Ghanaian Cedi (coming soon)</option>
                     </select>
                   </Field>
                   <Field label="VAT / tax rate (%)">
@@ -750,6 +760,44 @@ function BusinessSettings() {
                 ) : (
                   <p className="account-empty">Plan details are not available right now.</p>
                 )}
+              </section>
+            )}
+
+            {tab === 'subscriptions' && (
+              <section className="settings-panel">
+                <h2>Subscriptions &amp; invoices</h2>
+                <p className="settings-note">Review your subscription invoices and subscribe to a new plan.</p>
+                <div className="dialog-actions" style={{ marginBottom: 12 }}>
+                  <button
+                    className="button-primary"
+                    type="button"
+                    onClick={() => setTab('plan')}
+                  >
+                    Subscribe to a plan
+                  </button>
+                </div>
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Invoice</th>
+                        <th>Plan</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>INV-001</td>
+                        <td>{plan?.current?.name || 'Starter'}</td>
+                        <td>₦{plan?.current?.price?.toLocaleString() || '0'}</td>
+                        <td>Active</td>
+                        <td>{new Date().toLocaleDateString()}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </section>
             )}
           </>

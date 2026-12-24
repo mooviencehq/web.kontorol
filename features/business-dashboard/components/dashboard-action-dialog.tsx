@@ -79,6 +79,7 @@ export function DashboardActionDialog({
   const router = useRouter()
   const logout = useAuthStore((s) => s.logout)
   const [businessLogo, setBusinessLogo] = useState('')
+  const [business, setBusiness] = useState<any>(null)
   const [storeUrl, setStoreUrl] = useState('')
   const [notifications, setNotifications] = useState<any[]>([])
   const [notificationsLoading, setNotificationsLoading] = useState(false)
@@ -88,6 +89,7 @@ export function DashboardActionDialog({
     let active = true
     businessService.get(authUser.tenantId).then((tenant) => {
       if (!active) return
+      setBusiness(tenant)
       setBusinessLogo(tenant.logoUrl || '')
       setStoreUrl(`/store/${tenant.slug || authUser.tenantSlug || ''}`)
     }).catch(() => {
@@ -168,17 +170,27 @@ export function DashboardActionDialog({
         ) : isProfile ? (
           <>
             <p>Your profile and workspace context.</p>
-            <div className="profile-summary">
+            <div className="profile-summary profile-summary-rich">
               {businessLogo
                 ? <img className="profile-business-logo" src={businessLogo} alt={`${tenantName} logo`} />
                 : <span className="profile-avatar">{displayName.split(/\s+/).slice(0,2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'U'}</span>}
-              <span><b>{displayName}</b><small>{businessRoleLabels[role]}</small></span>
+              <div className="profile-summary-text">
+                <b>{displayName}</b>
+                <small>{authUser?.email || '—'}</small>
+                <span className="profile-role-badge">{businessRoleLabels[role]}</span>
+              </div>
             </div>
             <dl className="profile-details">
+              <div><dt>Full name</dt><dd>{displayName}</dd></div>
               <div><dt>Email</dt><dd>{authUser?.email || '—'}</dd></div>
-              <div><dt>Business</dt><dd>{tenantName}</dd></div>
-              <div><dt>Active branch</dt><dd>{branch}</dd></div>
               <div><dt>Role</dt><dd>{businessRoleLabels[role]}</dd></div>
+              <div><dt>Business</dt><dd>{tenantName}</dd></div>
+              <div><dt>Active branch</dt><dd>{branch || 'All outlets'}</dd></div>
+              <div><dt>Plan</dt><dd>{business?.plan || '—'}</dd></div>
+              <div><dt>Business email</dt><dd>{business?.email || '—'}</dd></div>
+              <div><dt>Business phone</dt><dd>{business?.phone || '—'}</dd></div>
+              <div><dt>Security</dt><dd>{authUser?.mfaEnabled ? 'MFA enabled' : 'MFA not enabled'}</dd></div>
+              <div><dt>Permissions</dt><dd>{Array.isArray(authUser?.permissions) ? authUser.permissions.length : 0}</dd></div>
             </dl>
           </>
         ) : isAccountSettings ? (

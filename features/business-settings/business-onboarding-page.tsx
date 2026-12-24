@@ -272,7 +272,7 @@ function BusinessProfileForm({ mode = 'onboarding' }: { mode?: BusinessProfileMo
           <div className={styles.grid}>
             <label>First outlet name<input value={form.outletName} onChange={(event) => update('outletName', event.target.value)} /></label>
             <label>Outlet code<input value={form.outletCode} onChange={(event) => update('outletCode', event.target.value)} /></label>
-            <label>Currency<select value={form.currency} onChange={(event) => update('currency', event.target.value)}><option value="NGN">NGN — Nigerian Naira</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound Sterling</option><option value="GHS">GHS — Ghanaian Cedi</option></select></label>
+            <label>Currency<select value={form.currency} onChange={(event) => update('currency', event.target.value)}><option value="NGN">NGN — Nigerian Naira</option><option value="USD" disabled>USD — US Dollar (coming soon)</option><option value="GBP" disabled>GBP — Pound Sterling (coming soon)</option><option value="EUR" disabled>EUR — Euro (coming soon)</option><option value="GHS" disabled>GHS — Ghanaian Cedi (coming soon)</option></select></label>
             <label>Timezone<input value={form.timezone} onChange={(event) => update('timezone', event.target.value)} /></label>
             <label>Tax rate (%)<input type="number" min="0" max="100" step="0.01" value={form.taxRate} onChange={(event) => update('taxRate', event.target.value)} /></label>
             <label>Tax ID (optional)<input value={form.taxId} onChange={(event) => update('taxId', event.target.value)} /></label>

@@ -225,13 +225,13 @@ export default function AiAssistantView({ role }: { role?: string }) {
         </div>
       </aside>
 
-      <section className="ai-chat" aria-label="AI assistant chat">
+      <section className="ai-chat" aria-label="Shop assistant chat">
         <header className="ai-chat-head">
           <button type="button" className="row-action ai-only-mobile" aria-label="Show conversations" onClick={() => setShowList(true)}><PanelLeft size={17} /></button>
           <div className="ai-chat-title">
             <span className="ai-badge"><Sparkles size={16} /></span>
             <div>
-              <h1>AI assistant</h1>
+              <h1>Shop assistant</h1>
               <p>Ask anything about your sales, stock, customers and finances. Answers come from your live business data.</p>
             </div>
           </div>

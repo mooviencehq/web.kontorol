@@ -2,6 +2,7 @@ import {
   Activity,
   BriefcaseBusiness,
   Boxes,
+  CreditCard,
   CircleDollarSign,
   FileBarChart,
   Globe,
@@ -95,15 +96,22 @@ export const workspaceNavigation: readonly WorkspaceNavigationGroup[] = [
   {
     label: 'INSIGHTS',
     items: [
-      { label: 'AI assistant', section: 'ai', icon: Sparkles, roles: ['business_owner', 'branch_manager', 'accountant', 'auditor'] },
+      { label: 'Shop assistant', section: 'ai', icon: Sparkles, roles: ['business_owner', 'branch_manager', 'accountant', 'auditor'] },
       { label: 'Reports', section: 'reports', icon: FileBarChart, roles: ['business_owner', 'branch_manager', 'accountant', 'sales_representative', 'auditor'] },
       { label: 'Team & access', section: 'team', icon: Users, roles: ['business_owner', 'branch_manager', 'auditor'] },
+    ],
+  },
+  {
+    label: 'OUTLETS',
+    items: [
+      { label: 'Outlets & branches', section: 'outlets', icon: Boxes, roles: ['business_owner'] },
     ],
   },
   {
     label: 'BUSINESS',
     items: [
       { label: 'Business settings', section: 'settings', icon: Settings, roles: ['business_owner'] },
+      { label: 'Subscriptions', section: 'subscriptions', icon: CreditCard, roles: ['business_owner'] },
     ],
   },
 ]

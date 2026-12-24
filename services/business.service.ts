@@ -19,6 +19,11 @@ export const businessService = {
     return res.data.data
   },
 
+  receiptBrand: async () => {
+    const res = await api.get('/businesses/me/receipt-brand')
+    return res.data.data
+  },
+
   completeOnboarding: async (payload: Record<string, unknown>) => {
     const res = await api.put('/businesses/me/onboarding', payload)
     return res.data.data
