@@ -4,7 +4,7 @@ import { useAuthStore } from '@/store/auth.store'
 import { useToastStore } from '@/store/toast.store'
 import type { ApiResponse } from '@/types'
 
-const API_BASE_URL =
+export const API_BASE_URL =
   (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_URL) ||
   ''
 

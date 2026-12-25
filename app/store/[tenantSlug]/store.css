@@ -50,6 +50,10 @@
   position: absolute; top: 4px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px;
   border-radius: 999px; background: #e0245e; color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center;
 }
+.sf-dot-account {
+  top: 2px; right: 0; width: 19px; height: 19px; min-width: 0; padding: 0;
+  background: var(--sf-ink); color: #fff; font-size: 10.5px; letter-spacing: .3px;
+}
 
 /* Announcement + header */
 .sf-announce { background: var(--sf-ink); color: #fff; text-align: center; font-size: 13px; padding: 9px 16px; }

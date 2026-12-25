@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Ban, Banknote, Check, CheckCircle2, Eye, EyeOff, RefreshCw, Save, Search, X } from 'lucide-react'
+import { Ban, Banknote, Check, CheckCircle2, Eye, EyeOff, Pencil, RefreshCw, Save, Search, Trash2, X } from 'lucide-react'
 import { ActionSheet, ConfirmDialog, DetailsDialog, RowActionsButton, type ConfirmSpec, type DetailItem } from '@/components/ui/app-dialog'
 import { platformAdminService } from '@/services/platform-admin.service'
 import { handleError, handleSuccess } from '@/lib/error-handler'
@@ -46,6 +46,9 @@ export function TenantDirectoryPanel() {
   const [loading, setLoading] = useState(true)
   const [viewing, setViewing] = useState<any | null>(null)
   const [acting, setActing] = useState<any | null>(null)
+  const [editing, setEditing] = useState<any | null>(null)
+  const [editForm, setEditForm] = useState<Record<string, string>>({})
+  const [savingEdit, setSavingEdit] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null)
 
   const load = useCallback(async () => {
@@ -143,6 +146,46 @@ export function TenantDirectoryPanel() {
             : <button className="outline-button danger" type="button" onClick={() => toggle(viewing)}><Ban size={14} /> Suspend</button>}
         />
       )}
+      {editing && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setEditing(null) }}>
+          <section className="action-dialog" role="dialog" aria-modal="true" aria-label={`Edit ${editing.name}`}>
+            <button className="dialog-close" type="button" aria-label="Close" onClick={() => setEditing(null)}><X size={18} /></button>
+            <div className="dialog-icon"><Pencil size={19} /></div>
+            <h2>Edit business</h2>
+            <p>Update the business details below.</p>
+            <form className="dialog-form" onSubmit={async (e) => {
+              e.preventDefault()
+              setSavingEdit(true)
+              try {
+                await platformAdminService.updateTenant(editing.id, editForm)
+                handleSuccess(`${editForm.name || editing.name} updated`)
+                setEditing(null)
+                await load()
+              } catch (error) { handleError(error, 'Could not update business') }
+              finally { setSavingEdit(false) }
+            }}>
+              <label className="admin-dialog-field"><span>Business name</span><input value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></label>
+              <label className="admin-dialog-field"><span>Slug</span><input value={editForm.slug || ''} onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })} /></label>
+              <label className="admin-dialog-field"><span>Owner email</span><input type="email" value={editForm.email || ''} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></label>
+              <label className="admin-dialog-field"><span>Phone</span><input value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} /></label>
+              <label className="admin-dialog-field"><span>Plan</span>
+                <select value={editForm.plan || 'Starter'} onChange={(e) => setEditForm({ ...editForm, plan: e.target.value })}>
+                  {['Starter', 'Essentials', 'Growth', 'Enterprise'].map((p) => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </label>
+              <label className="admin-dialog-field"><span>Status</span>
+                <select value={editForm.status || 'Active'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                  {['Active', 'Trial', 'Suspended', 'Pending verification'].map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+              <div className="dialog-actions">
+                <button className="outline-button" type="button" onClick={() => setEditing(null)}>Cancel</button>
+                <button className="primary-button" type="submit" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save changes'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
       {acting && (
         <ActionSheet
           title={acting.name}
@@ -150,9 +193,11 @@ export function TenantDirectoryPanel() {
           onClose={() => setActing(null)}
           actions={[
             { label: 'View details', description: 'Owner, plan, wallet and outlets', icon: Eye, onSelect: () => setViewing(acting) },
+            { label: 'Edit business', description: 'Update name, plan, status and contact details', icon: Pencil, onSelect: () => { setEditing(acting); setEditForm({ name: acting.name || '', slug: acting.slug || '', email: acting.email || '', phone: acting.phone || '', plan: acting.plan || 'Starter', status: acting.status || 'Active' }); setActing(null) } },
             isSuspended(acting)
               ? { label: 'Reactivate business', description: 'Let the team sign in again', icon: CheckCircle2, onSelect: () => toggle(acting) }
               : { label: 'Suspend business', description: 'Sign the team out and block access', icon: Ban, tone: 'danger', onSelect: () => toggle(acting) },
+            { label: 'Delete business', description: 'Permanently remove this business', icon: Trash2, tone: 'danger', onSelect: () => setConfirm({ icon: Trash2, tone: 'danger', title: `Delete ${acting.name}?`, text: 'This permanently removes the business and all of its data. This cannot be undone.', confirmLabel: 'Delete business', run: async () => { await platformAdminService.deleteTenant(acting.id); handleSuccess(`${acting.name} deleted`); await load() } }) },
           ]}
         />
       )}

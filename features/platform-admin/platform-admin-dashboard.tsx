@@ -26,11 +26,10 @@ import { ActionSheet, DetailsDialog, RowActionsButton } from '@/components/ui/ap
 import { MobileBottomNav } from '@/components/ui/mobile-bottom-nav'
 import type { ModuleConfig } from '@/features/business-dashboard/mock-module-data'
 import { platformAdminModules } from './mock-platform-data'
-import { AuditLogPanel, PlatformSettingsPanel, TenantDirectoryPanel, WithdrawalsPanel } from './platform-admin-panels'
+import { WithdrawalsPanel } from './platform-admin-panels'
 import { isPlatformUser, workspaceHome } from '@/features/auth/redirect'
 import { useAuthStore } from '@/store/auth.store'
 
-const USER_PAGE_SIZE = 10
 const unsupportedSections = new Set<string>()
 
 function requestErrorMessage(error: unknown): string {
@@ -71,20 +70,9 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
   const [stats, setStats] = useState<any>(null)
   const [statsError, setStatsError] = useState('')
   const [statsLoading, setStatsLoading] = useState(false)
-  const [users, setUsers] = useState<any[]>([])
-  const [usersTotal, setUsersTotal] = useState(0)
-  const [usersTotalPages, setUsersTotalPages] = useState(1)
-  const [usersPage, setUsersPage] = useState(1)
-  const [usersSearch, setUsersSearch] = useState('')
-  const [usersLoading, setUsersLoading] = useState(false)
-  const [usersError, setUsersError] = useState('')
-  const [usersReload, setUsersReload] = useState(0)
   const [userActing, setUserActing] = useState<any | null>(null)
   const [userViewing, setUserViewing] = useState<any | null>(null)
-  const [analytics, setAnalytics] = useState<any>(null)
-  const [analyticsLoading, setAnalyticsLoading] = useState(false)
-  const [analyticsError, setAnalyticsError] = useState('')
-  const [analyticsReload, setAnalyticsReload] = useState(0)
+  
 
   useEffect(() => {
     setActiveSection(section || 'overview')
@@ -111,49 +99,6 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
     if (!initialized || !isPlatformUser(user)) return
     void loadStats()
   }, [initialized, loadStats, user])
-
-  useEffect(() => {
-    if (activeSection !== 'users' || !isPlatformUser(user)) return
-    let cancelled = false
-    setUsersLoading(true)
-    setUsersError('')
-    platformAdminService.users({
-      page: usersPage,
-      limit: USER_PAGE_SIZE,
-      search: usersSearch.trim() || undefined,
-    }).then((result) => {
-      if (cancelled) return
-      setUsers(Array.isArray(result?.items) ? result.items : [])
-      setUsersTotal(Number(result?.total) || 0)
-      setUsersTotalPages(Math.max(1, Number(result?.totalPages) || 1))
-    }).catch((error) => {
-      if (cancelled) return
-      setUsers([])
-      setUsersTotal(0)
-      setUsersTotalPages(1)
-      setUsersError(requestErrorMessage(error))
-    }).finally(() => {
-      if (!cancelled) setUsersLoading(false)
-    })
-    return () => { cancelled = true }
-  }, [activeSection, usersPage, usersReload, usersSearch, user])
-
-  useEffect(() => {
-    if (activeSection !== 'analytics' || !isPlatformUser(user)) return
-    let cancelled = false
-    setAnalyticsLoading(true)
-    setAnalyticsError('')
-    platformAdminService.analytics().then((result) => {
-      if (!cancelled) setAnalytics(result)
-    }).catch((error) => {
-      if (cancelled) return
-      setAnalytics(null)
-      setAnalyticsError(requestErrorMessage(error))
-    }).finally(() => {
-      if (!cancelled) setAnalyticsLoading(false)
-    })
-    return () => { cancelled = true }
-  }, [activeSection, analyticsReload, user])
 
   const config: ModuleConfig | undefined = platformAdminModules[activeSection]
 
@@ -259,115 +204,21 @@ export default function PlatformAdminDashboard({ section }: PlatformAdminDashboa
                 </section>
               )}
               <section className="platform-admin-module">
-                <TenantDirectoryPanel />
+                <WorkspaceModuleView key="tenants" section="tenants" config={platformAdminModules.tenants} />
               </section>
             </>
           ) : activeSection === 'users' ? (
-            <section className="panel section-panel">
-              <div className="dash-page-heading">
-                <div>
-                  <div className="eyebrow">PLATFORM DIRECTORY</div>
-                  <h1>Platform users</h1>
-                  <p>Read-only user directory. Sensitive authentication data is never displayed.</p>
-                </div>
-              </div>
-              <label className="search-field">
-                <span className="sr-only">Search users</span>
-                <input
-                  type="search"
-                  placeholder="Search name, email, or business"
-                  value={usersSearch}
-                  onChange={(event) => { setUsersSearch(event.target.value); setUsersPage(1) }}
-                />
-              </label>
-              {usersError && (
-                <p className="module-error" role="alert">
-                  Could not load users: {usersError}{' '}
-                  <button className="outline-button" type="button" onClick={() => setUsersReload((count) => count + 1)}>Retry</button>
-                </p>
-              )}
-              {usersLoading ? <p role="status">Loading users…</p> : users.length ? (
-                <div className="table-responsive">
-                  <table className="data-table">
-                    <thead>
-                      <tr><th>User</th><th>Role</th><th>Business</th><th>Account</th><th>Last login</th><th><span className="sr-only">Actions</span></th></tr>
-                    </thead>
-                    <tbody>
-                      {users.map((record) => (
-                        <tr key={record.id}>
-                          <td><b>{[record.firstName, record.lastName].filter(Boolean).join(' ') || 'Unnamed user'}</b><br /><span>{record.email}</span></td>
-                          <td>{Array.isArray(record.roles) ? record.roles.map((role: string) => role.replace(/_/g, ' ')).join(', ') : '—'}</td>
-                          <td>{record.tenantName || 'No tenant'}</td>
-                          <td>{record.suspended ? 'Suspended' : record.emailVerified ? 'Verified' : 'Unverified'}</td>
-                          <td>{formattedDate(record.lastLoginAt)}</td>
-                          <td className="admin-actions"><RowActionsButton label={record.email} onClick={() => setUserActing(record)} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : !usersError ? <p>No users found.</p> : null}
-              <div className="table-pagination">
-                <span>{usersTotal} user{usersTotal === 1 ? '' : 's'}</span>
-                <button className="outline-button" type="button" disabled={usersPage <= 1 || usersLoading} onClick={() => setUsersPage((page) => page - 1)}>Previous</button>
-                <span>Page {usersPage} of {usersTotalPages}</span>
-                <button className="outline-button" type="button" disabled={usersPage >= usersTotalPages || usersLoading} onClick={() => setUsersPage((page) => page + 1)}>Next</button>
-              </div>
-            </section>
+            <WorkspaceModuleView key={activeSection} section={activeSection} config={config} />
           ) : activeSection === 'analytics' ? (
-            <section className="panel section-panel">
-              <div className="dash-page-heading">
-                <div>
-                  <div className="eyebrow">PLATFORM OPERATIONS</div>
-                  <h1>Platform analytics</h1>
-                  <p>Live totals and 30-day account creation counts from tenant, user, and support-ticket records.</p>
-                </div>
-              </div>
-              {analyticsError && (
-                <p className="module-error" role="alert">
-                  Could not load analytics: {analyticsError}{' '}
-                  <button className="outline-button" type="button" onClick={() => setAnalyticsReload((count) => count + 1)}>Retry</button>
-                </p>
-              )}
-              {analyticsLoading ? <p role="status">Loading platform analytics…</p> : analytics ? (
-                <>
-                  <div className="kpi-grid platform-admin-stats">
-                    {[
-                      ['Tenants', analytics.tenants?.total],
-                      ['Active tenants', analytics.tenants?.active],
-                      ['Users', analytics.users?.total],
-                      ['Active users', analytics.users?.active],
-                      ['New tenants · 30 days', analytics.tenants?.createdLast30Days],
-                      ['New users · 30 days', analytics.users?.createdLast30Days],
-                      ['Open tickets', analytics.supportTickets?.open],
-                      ['All tickets', analytics.supportTickets?.total],
-                    ].map(([label, value]) => (
-                      <article className="kpi-card" key={String(label)}>
-                        <div className="kpi-top"><span>{label}</span></div>
-                        <b>{Number(value) || 0}</b>
-                      </article>
-                    ))}
-                  </div>
-                  <p>Generated {formattedDate(analytics.generatedAt)}</p>
-                  <h2>Support tickets by status</h2>
-                  {Object.keys(analytics.supportTickets?.byStatus ?? {}).length ? (
-                    <ul>
-                      {Object.entries(analytics.supportTickets.byStatus).map(([status, count]) => (
-                        <li key={status}>{status.replace(/_/g, ' ')}: {String(count)}</li>
-                      ))}
-                    </ul>
-                  ) : <p>No support tickets recorded.</p>}
-                </>
-              ) : !analyticsError ? <p>Analytics are unavailable.</p> : null}
-            </section>
+            <WorkspaceModuleView key={activeSection} section={activeSection} config={config} />
           ) : activeSection === 'tenants' ? (
-            <TenantDirectoryPanel />
+            <WorkspaceModuleView key={activeSection} section={activeSection} config={config} />
           ) : activeSection === 'payouts' ? (
             <WithdrawalsPanel />
           ) : activeSection === 'settings' ? (
-            <PlatformSettingsPanel />
+            <WorkspaceModuleView key={activeSection} section={activeSection} config={config} />
           ) : activeSection === 'audit' ? (
-            <AuditLogPanel />
+            <WorkspaceModuleView key={activeSection} section={activeSection} config={config} />
           ) : unsupportedSections.has(activeSection) ? (
             <section className="panel section-panel role-restricted">
               <h1>{activeLabel}</h1>

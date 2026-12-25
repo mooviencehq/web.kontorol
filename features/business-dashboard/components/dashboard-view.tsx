@@ -39,6 +39,7 @@ import { WorkspaceSidebar } from './workspace-sidebar'
 import WorkspaceModuleView from './workspace-module-view'
 import { BusinessMobileNav } from './business-mobile-nav'
 import AiAssistantView from './ai-assistant-view'
+import { StorefrontAccountsView } from '@/features/customer-account/storefront-accounts'
 import { DashboardShellSkeleton, OverviewSkeleton } from './dashboard-skeleton'
 import { DashboardActionDialog, type SearchRecord } from './dashboard-action-dialog'
 import { dashboardService } from '@/services/dashboard.service'
@@ -388,7 +389,9 @@ export default function DashboardView({
             <div className="dash-content">
               {section === 'ai'
                 ? <AiAssistantView role={role} />
-                : <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranchName} branchId={selectedBranch || undefined} />}
+                : section === 'storefront-accounts'
+                  ? <StorefrontAccountsView tenantSlug={tenantSlug} tenantName={tenantName} />
+                  : <WorkspaceModuleView key={`${tenantSlug}-${selectedBranch}-${section}`} section={section} role={role} branch={selectedBranchName} branchId={selectedBranch || undefined} />}
             </div>
           </section>
         </main>

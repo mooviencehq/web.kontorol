@@ -13,6 +13,7 @@ import {
   Sparkles,
   ShoppingCart,
   Store,
+  UserRound,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -74,6 +75,7 @@ export const workspaceNavigation: readonly WorkspaceNavigationGroup[] = [
       { label: 'Products', section: 'products', icon: Package, roles: ['business_owner', 'branch_manager', 'inventory_officer', 'procurement_officer'] },
       { label: 'Inventory', section: 'inventory', icon: Boxes, roles: ['business_owner', 'branch_manager', 'inventory_officer'] },
       { label: 'Customers', section: 'customers', icon: Users, roles: ['business_owner', 'branch_manager', 'cashier', 'sales_representative'] },
+      { label: 'Storefront accounts', section: 'storefront-accounts', icon: UserRound, roles: ownersAndManagers },
       { label: 'Suppliers', section: 'suppliers', icon: Store, roles: ['business_owner', 'branch_manager', 'procurement_officer'] },
       { label: 'Purchasing', section: 'purchases', icon: Receipt, roles: ['business_owner', 'branch_manager', 'procurement_officer'] },
     ],

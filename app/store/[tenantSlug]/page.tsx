@@ -1,13 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, Clock, Heart, LoaderCircle,
-  Minus, Package, PackageCheck, Plus, Search, ShieldCheck, ShoppingBag, Store, Truck, X,
+  Minus, Package, PackageCheck, Plus, Search, ShieldCheck, ShoppingBag, Store, Truck, UserRound, X,
 } from 'lucide-react'
 import { onlineStoreService } from '@/services/online-store.service'
 import { handleError } from '@/lib/error-handler'
+import { ACCOUNT_EVENT, readSessionAccount, type CustomerAccount } from '@/features/customer-account/account-store'
+import { shopperService } from '@/services/shopper.service'
 import '@/app/store/[tenantSlug]/store.css'
 
 type StoreProduct = {
@@ -94,6 +97,7 @@ export default function StorefrontPage() {
   const [trackingId, setTrackingId] = useState<string | null>(null)
   const [bump, setBump] = useState(0)
   const [scrolled, setScrolled] = useState(false)
+  const [account, setAccount] = useState<CustomerAccount | null>(null)
 
   const currency = config?.currency || 'NGN'
   const money = useMoney(currency)
@@ -123,6 +127,17 @@ export default function StorefrontPage() {
     const orderId = new URLSearchParams(window.location.search).get('orderId')
     if (orderId) setTrackingId(orderId)
   }, [])
+
+  useEffect(() => {
+    const sync = () => setAccount(readSessionAccount(tenantSlug))
+    sync()
+    window.addEventListener(ACCOUNT_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(ACCOUNT_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [tenantSlug])
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -200,12 +215,15 @@ export default function StorefrontPage() {
     setWishlist((w) => (w.includes(id) ? w.filter((x) => x !== id) : [...w, id]))
   }
 
-  function onOrderPlaced(order: any) {
+  async function onOrderPlaced(order: any) {
     setCart({})
     setCartOpen(false)
     setStep('bag')
     if (order?.id) {
       setRecentOrders((list) => [{ id: order.id, number: order.orderNumber, at: new Date().toISOString() }, ...list.filter((o) => o.id !== order.id)].slice(0, 5))
+      if (account) {
+        try { await shopperService.linkOrder(tenantSlug, order.id) } catch { /* ignore */ }
+      }
     }
     if (order?.payment?.authorizationUrl) {
       window.location.assign(order.payment.authorizationUrl)
@@ -256,6 +274,15 @@ export default function StorefrontPage() {
             {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X size={15} /></button>}
           </label>
           <div className="sf-header-actions">
+            <Link
+              href={`/store/${tenantSlug}/account`}
+              className="sf-icon-btn"
+              aria-label={account ? `Your account, ${account.name}` : 'Sign in or create an account'}
+              title={account ? 'Your account' : 'Sign in'}
+            >
+              <UserRound size={19} />
+              {account && <span className="sf-dot sf-dot-account">{account.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join("")}</span>}
+            </Link>
             {recentOrders.length > 0 && (
               <button type="button" className="sf-icon-btn" aria-label="Track my order" title="Track my order" onClick={() => setTrackingId(recentOrders[0].id)}>
                 <Truck size={19} />
@@ -349,6 +376,7 @@ export default function StorefrontPage() {
         <div className="sf-wrap sf-footer-row">
           <div><b>{config?.storeName || tenantSlug}</b><small>{cms.footerText || config?.description || ''}</small></div>
           <div className="sf-footer-links">
+            <Link href={`/store/${tenantSlug}/account`}>{account ? 'Your account' : 'Sign in'}</Link>
             {cms.socialLinks?.instagram && <a href={cms.socialLinks.instagram} target="_blank" rel="noreferrer">Instagram</a>}
             {cms.socialLinks?.facebook && <a href={cms.socialLinks.facebook} target="_blank" rel="noreferrer">Facebook</a>}
             {cms.socialLinks?.tiktok && <a href={cms.socialLinks.tiktok} target="_blank" rel="noreferrer">TikTok</a>}
@@ -415,11 +443,18 @@ export default function StorefrontPage() {
             <div className="sf-drawer-foot">
               <div className="sf-sum"><span>Subtotal</span><b>{money(subtotal)}</b></div>
               <small className="sf-muted">Delivery{Number(config?.taxRate) > 0 ? ' and tax' : ''} calculated at checkout.</small>
-              <button type="button" className="sf-btn sf-btn-block" onClick={() => setStep('checkout')}>Checkout <ArrowRight size={17} /></button>
+              {!account ? (
+                <>
+                  <p className="sf-muted" style={{ margin: '0 0 10px' }}>Sign in or create an account to place your order.</p>
+                  <Link href={`/store/${tenantSlug}/account`} className="sf-btn sf-btn-block">Sign in to checkout <ArrowRight size={17} /></Link>
+                </>
+              ) : (
+                <button type="button" className="sf-btn sf-btn-block" onClick={() => setStep('checkout')}>Checkout <ArrowRight size={17} /></button>
+              )}
             </div>
           </>
         ) : (
-          <Checkout tenantSlug={tenantSlug} config={config} money={money} items={cartItems} subtotal={subtotal} onPlaced={onOrderPlaced} />
+          <Checkout tenantSlug={tenantSlug} config={config} money={money} items={cartItems} subtotal={subtotal} account={account} onPlaced={onOrderPlaced} />
         )}
       </aside>
 
@@ -538,9 +573,9 @@ function ProductDetail({ product, money, wished, inCart, onClose, onAdd, onWish 
 
 // ─── Checkout ─────────────────────────────────────────────────────────
 
-function Checkout({ tenantSlug, config, money, items, subtotal, onPlaced }: {
+function Checkout({ tenantSlug, config, money, items, subtotal, account, onPlaced }: {
   tenantSlug: string; config: any; money: (v: number) => string
-  items: { id: string; quantity: number; product: StoreProduct }[]; subtotal: number; onPlaced: (order: any) => void
+  items: { id: string; quantity: number; product: StoreProduct }[]; subtotal: number; account?: CustomerAccount | null; onPlaced: (order: any) => void | Promise<void>
 }) {
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '', address: '' })
   const zones: any[] = Array.isArray(config?.deliveryZones) ? config.deliveryZones.filter((z: any) => z && z.active !== false) : []
@@ -557,6 +592,17 @@ function Checkout({ tenantSlug, config, money, items, subtotal, onPlaced }: {
       if (saved) setCustomer((c) => ({ ...c, ...saved }))
     } catch { /* ignore */ }
   }, [])
+
+  useEffect(() => {
+    if (account) {
+      setCustomer((c) => ({
+        ...c,
+        name: c.name || account.name || '',
+        email: c.email || account.email || '',
+        phone: c.phone || account.phone || '',
+      }))
+    }
+  }, [account])
 
   const selectedZone = zones.find((z) => (z.id || z.name) === zone)
   const deliveryFee = mode === 'delivery' ? Number(selectedZone?.fee || 0) : 0
@@ -587,7 +633,7 @@ function Checkout({ tenantSlug, config, money, items, subtotal, onPlaced }: {
         deliveryAddress: mode === 'delivery' ? customer.address.trim() : undefined,
         paymentMethod: payment,
       })
-      onPlaced(order)
+      await onPlaced(order)
     } catch (error) {
       handleError(error, 'Could not place your order')
     } finally {
@@ -609,7 +655,7 @@ function Checkout({ tenantSlug, config, money, items, subtotal, onPlaced }: {
         <h3 className="sf-step-title">Contact</h3>
         {field('name', 'Full name', { autoComplete: 'name', placeholder: 'Ada Okafor' })}
         <div className="sf-two">
-          {field('email', 'Email', { type: 'email', autoComplete: 'email', placeholder: 'you@example.com' })}
+          {field('email', 'Email', { type: 'email', autoComplete: 'email', placeholder: 'you@example.com', readOnly: !!account, ...(account ? { 'aria-readonly': true } : {}) })}
           {field('phone', 'Phone', { type: 'tel', autoComplete: 'tel', placeholder: '080…' })}
         </div>
 

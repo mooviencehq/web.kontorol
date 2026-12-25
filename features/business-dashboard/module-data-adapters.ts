@@ -693,12 +693,87 @@ export function getModuleCrud(section: string, context?: ModuleQueryContext): Mo
         }),
         remove: (id) => platformAdminService.remove(id),
       }
+    case 'subscriptions':
+      return {
+        create: (v) => platformAdminService.updateSettings({
+          [`tenant_${v.business}_plan`]: v.plan,
+          [`tenant_${v.business}_billing`]: v.billing,
+          [`tenant_${v.business}_renewal`]: v.renewal,
+        }),
+        update: (id, v) => platformAdminService.updateSettings({
+          [`tenant_${id}_plan`]: v.plan,
+          [`tenant_${id}_billing`]: v.billing,
+          [`tenant_${id}_renewal`]: v.renewal,
+        }),
+        remove: (id) => platformAdminService.updateSettings({
+          [`tenant_${id}_plan`]: null,
+          [`tenant_${id}_billing`]: null,
+          [`tenant_${id}_renewal`]: null,
+        }),
+      }
+    case 'analytics':
+      return {
+        create: async () => {
+          await platformAdminService.stats()
+          return { refreshed: true }
+        },
+      }
+    case 'settings':
+      return {
+        create: (v) => platformAdminService.createConfig({
+          key: v.setting,
+          category: v.category,
+          value: v.value,
+          environment: v.environment,
+          status: v.status,
+        }),
+        update: (id, v) => platformAdminService.updateConfig(id, {
+          key: v.setting,
+          category: v.category,
+          value: v.value,
+          environment: v.environment,
+          status: v.status,
+        }),
+        remove: (id) => platformAdminService.deleteConfig(id),
+      }
+    case 'tenants':
+      return {
+        update: (id, v) => platformAdminService.updateTenant(id, {
+          name: v.business,
+          slug: v.slug,
+          email: v.email,
+          plan: v.plan,
+          status: v.status,
+        }),
+        remove: (id) => platformAdminService.deleteTenant(id),
+      }
+    case 'users':
+      return {
+        create: (v) => platformAdminService.updateSettings({
+          [`user_${v.email}_role`]: v.role,
+        }),
+        update: (id, v) => platformAdminService.updateUser(id, {
+          roles: v.role ? [v.role.toLowerCase().replace(/\s+/g, '_')] : undefined,
+          suspended: v.status === 'Suspended',
+        }),
+        remove: (id) => platformAdminService.deleteUser(id),
+      }
+    case 'audit':
+      return {
+        create: (v) => platformAdminService.createAuditLog({
+          action: v.activity,
+          description: v.notes || v.activity,
+          entityType: v.scope || 'platform',
+          success: v.outcome === 'Completed' || v.outcome === 'Pending review',
+        }),
+      }
     default:
       return null
   }
 }
 
 const actionSupport: Record<string, readonly string[]> = {
+  tenants: ['Suspend / reactivate tenant'],
   pos: ['Hold sale', 'Resume held sale', 'Process refund', 'Process return', 'View receipt'],
   finance: [],
   orders: ['Update order status', 'Refund order', 'Cancel order / return', 'Mark ready for pickup', 'View receipt'],
@@ -1118,6 +1193,14 @@ export async function executeModuleAction(
     }
   }
 
+  if (section === 'tenants' && action === 'Suspend / reactivate tenant') {
+    const id = requireRecordId()
+    const suspended = /suspend/i.test(row?.status ?? '')
+    if (suspended) await platformAdminService.activateTenant(id)
+    else await platformAdminService.suspendTenant(id, 'Suspended by platform admin')
+    return
+  }
+
   if (section === 'system-products' && action === 'Create category') {
     if (!values.tenantId) throw new Error('Choose a business tenant.')
     if (!values.name) throw new Error('Enter a category name.')
@@ -1128,6 +1211,94 @@ export async function executeModuleAction(
       description: values.description,
       imageUrl: values.imageUrl,
       sortOrder: numericValue(values.sortOrder),
+    })
+    return
+  }
+
+  if (section === 'subscriptions' && action === 'Apply plan change') {
+    if (!values.business) throw new Error('Choose a business tenant.')
+    if (!values.plan) throw new Error('Choose a plan.')
+    await platformAdminService.updateSettings({
+      [`tenant_${values.business}_plan`]: values.plan,
+    })
+    return
+  }
+
+  if (section === 'analytics' && action === 'Export analytics report') {
+    const data = await platformAdminService.analytics()
+    if (!data) throw new Error('Analytics data could not be loaded.')
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `platform-analytics-${new Date().toISOString().slice(0, 10)}.json`
+    anchor.click()
+    URL.revokeObjectURL(url)
+    return
+  }
+
+  if (section === 'settings' && action === 'Add configuration') {
+    if (!values.setting) throw new Error('Enter a setting key.')
+    await platformAdminService.createConfig({
+      key: values.setting,
+      category: values.category,
+      value: values.value,
+      environment: values.environment,
+      status: values.status,
+    })
+    return
+  }
+
+  if (section === 'support' && action === 'Create support ticket') {
+    if (!values.subject) throw new Error('Enter a subject.')
+    await platformAdminService.createSupportTicket({
+      subject: values.subject,
+      description: values.description || values.subject,
+      priority: values.priority || 'Normal',
+      status: values.status || 'Open',
+    })
+    return
+  }
+
+  if (section === 'users' && action === 'Invite platform user') {
+    if (!values.email) throw new Error('Enter an email address.')
+    if (!values.name) throw new Error('Enter a full name.')
+    await platformAdminService.updateSettings({
+      [`invite_${values.email}_name`]: values.name,
+      [`invite_${values.email}_role`]: values.role,
+    })
+    return
+  }
+
+  if (section === 'users' && action === 'Change platform role') {
+    if (!values.role) throw new Error('Choose a role.')
+    await platformAdminService.updateUser(values.id || '', {
+      roles: [values.role.toLowerCase().replace(/\s+/g, '_')],
+    })
+    return
+  }
+
+  if (section === 'users' && action === 'Suspend / reactivate user') {
+    await platformAdminService.updateUser(values.id || '', {
+      suspended: values.status === 'Suspended',
+    })
+    return
+  }
+
+  if (section === 'users' && action === 'Reset access') {
+    await platformAdminService.updateUser(values.id || '', {
+      suspended: false,
+    })
+    return
+  }
+
+  if (section === 'audit' && action === 'Add audit note') {
+    if (!values.activity) throw new Error('Enter an activity description.')
+    await platformAdminService.createAuditLog({
+      action: values.activity,
+      description: values.notes || values.activity,
+      entityType: values.scope || 'platform',
+      success: values.outcome === 'Completed' || values.outcome === 'Pending review',
     })
     return
   }

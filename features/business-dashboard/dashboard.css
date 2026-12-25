@@ -4252,6 +4252,22 @@
 
 /* ─── Platform admin panels ─────────────────────────────────────────── */
 .dashboard-shell .admin-panel { display: grid; gap: 16px; animation: admin-fade .25s ease both; }
+/* Platform admin sidebar — darker shade */
+.platform-admin-sidebar { background: #1f1a2e !important; border-right-color: #2d2640 !important; color: #e8e4f2; }
+.platform-admin-sidebar .dash-brand { color: #f5f2fb; }
+.platform-admin-sidebar .workspace-switch { background: #2a2340; border-color: #3a3156; color: #e8e4f2; }
+.platform-admin-sidebar .workspace-switch:hover { background: #332a4d; }
+.platform-admin-sidebar .dash-nav-item { color: #c9c2d8; }
+.platform-admin-sidebar .dash-nav-item > svg { color: #a89fc0; }
+.platform-admin-sidebar .dash-nav-item:hover { background: #2f2748; color: #fff; }
+.platform-admin-sidebar .dash-nav-item.active { background: #4a3a78; color: #fff; }
+.platform-admin-sidebar .dash-nav-item.active > svg { color: #c9b8ff; }
+.platform-admin-sidebar .nav-group-title { color: #8a82a0; }
+.platform-admin-sidebar .sidebar-security-link { background: #2a2340; color: #c9c2d8; }
+.platform-admin-sidebar .sidebar-security-link:hover { background: #332a4d; color: #fff; }
+.platform-admin-sidebar .sidebar-profile { color: #e8e4f2; }
+.platform-admin-sidebar .sidebar-profile small { color: #a89fc0; }
+.platform-admin-sidebar .demo-workspace-note { color: #a89fc0; }
 @keyframes admin-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .dashboard-shell .admin-panel-heading { margin: 0; }
 .dashboard-shell .admin-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
